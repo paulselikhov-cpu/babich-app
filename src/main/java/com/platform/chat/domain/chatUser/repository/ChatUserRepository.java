@@ -38,6 +38,9 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
     @Query("SELECT c FROM ChatUser c WHERE c.id = :id")
     Optional<ChatUser> findByIdForUpdate(@Param("id") Long id);
 
+    @Query("SELECT c.coinBalance FROM ChatUser c WHERE c.id = :id")
+    Optional<Long> findCoinBalanceById(@Param("id") Long id);
+
     // найти персонажа пользователя в конкретном районе
     @Query("SELECT c FROM ChatUser c WHERE c.userId = :userId AND c.districtId = :districtId")
     Optional<ChatUser> findByUserIdAndDistrictId(@Param("userId") Long userId, @Param("districtId") Long districtId);
