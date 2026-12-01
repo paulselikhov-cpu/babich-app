@@ -62,7 +62,8 @@ class ChatUserServiceTest {
 
     @Test
     void allowsOwnCharacterId() {
-        when(chatUserRepository.findByUsername("vasya")).thenReturn(Optional.of(ownCharacter));
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(ownCharacter));
 
         assertThatCode(() -> chatUserService.assertCharacterOwnedBy("vasya", 10L))
                 .doesNotThrowAnyException();
@@ -71,7 +72,8 @@ class ChatUserServiceTest {
     @Test
     void allowsOwnAccountId() {
         // Фронт местами передаёт User.id вместо ChatUser.id — внутри своего аккаунта это допустимо.
-        when(chatUserRepository.findByUsername("vasya")).thenReturn(Optional.of(ownCharacter));
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
+        when(chatUserRepository.findById(1L)).thenReturn(Optional.empty());
 
         assertThatCode(() -> chatUserService.assertCharacterOwnedBy("vasya", 1L))
                 .doesNotThrowAnyException();
@@ -79,7 +81,7 @@ class ChatUserServiceTest {
 
     @Test
     void allowsSecondCharacterOfSameAccount() {
-        when(chatUserRepository.findByUsername("vasya")).thenReturn(Optional.of(ownCharacter));
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
         when(chatUserRepository.findById(11L)).thenReturn(Optional.of(ownSecondCharacter));
 
         assertThatCode(() -> chatUserService.assertCharacterOwnedBy("vasya", 11L))
@@ -88,7 +90,7 @@ class ChatUserServiceTest {
 
     @Test
     void rejectsForeignCharacter() {
-        when(chatUserRepository.findByUsername("vasya")).thenReturn(Optional.of(ownCharacter));
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
         when(chatUserRepository.findById(20L)).thenReturn(Optional.of(foreignCharacter));
 
         assertThatThrownBy(() -> chatUserService.assertCharacterOwnedBy("vasya", 20L))
@@ -98,11 +100,21 @@ class ChatUserServiceTest {
 
     @Test
     void rejectsUnknownCharacter() {
-        when(chatUserRepository.findByUsername("vasya")).thenReturn(Optional.of(ownCharacter));
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
         when(chatUserRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chatUserService.assertCharacterOwnedBy("vasya", 99L))
                 .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void rejectsForeignCharacterWhoseIdMatchesOwnAccountId() {
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
+        when(chatUserRepository.findById(1L)).thenReturn(Optional.of(character(1L, 2L, "petya")));
+
+        assertThatThrownBy(() -> chatUserService.assertCharacterOwnedBy("vasya", 1L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("чужому персонажу");
     }
 
     @Test
@@ -113,8 +125,8 @@ class ChatUserServiceTest {
     }
 
     @Test
-    void rejectsActorWithoutCharacter() {
-        when(chatUserRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+    void rejectsUnknownAccount() {
+        when(userRepository.findByUsername("ghost")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> chatUserService.assertCharacterOwnedBy("ghost", 10L))
                 .isInstanceOf(AccessDeniedException.class);

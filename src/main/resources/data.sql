@@ -273,3 +273,48 @@ INSERT INTO rooms (location_id, name, description, store_history, is_custom, ord
 SELECT l.id, 'Кабинет риелтора', 'Офис для сделок с недвижимостью', true, false, 1, 'DEFAULT'
 FROM locations l WHERE l.code = 'REAL_ESTATE_MARKET'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Кабинет риелтора');
+
+-- Общий каталог магазина и пищевые характеристики
+INSERT INTO catalog_items (code, name, item_type, image) VALUES
+    ('apple', 'Яблоко', 'FOOD', '🍎'),
+    ('bread', 'Батон', 'FOOD', '🍞'),
+    ('milk', 'Молоко', 'FOOD', '🥛'),
+    ('cheese', 'Сыр', 'FOOD', '🧀'),
+    ('beef', 'Говядина', 'FOOD', '🥩'),
+    ('water', 'Вода', 'FOOD', '💧')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO food_details (id, food_type, energy)
+SELECT item.id, seed.food_type, seed.energy
+FROM (VALUES
+    ('apple', 'VEGETABLE', 5),
+    ('bread', 'BAKERY', 12),
+    ('milk', 'DAIRY', 8),
+    ('cheese', 'DAIRY', 20),
+    ('beef', 'MEAT', 30),
+    ('water', 'DRINK', 3)
+) AS seed(code, food_type, energy)
+JOIN catalog_items item ON item.code = seed.code
+ON CONFLICT (id) DO NOTHING;
+
+-- Кошелёк и стартовый склад магазина в каждом районе
+INSERT INTO location_wallets (location_id, balance)
+SELECT l.id, 0
+FROM locations l
+WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET'
+ON CONFLICT (location_id) DO NOTHING;
+
+INSERT INTO location_items (location_id, catalog_item_id, price, stock)
+SELECT l.id, item.id, seed.price, seed.stock
+FROM locations l
+CROSS JOIN (VALUES
+    ('apple', 10, 17),
+    ('bread', 15, 8),
+    ('milk', 20, 5),
+    ('cheese', 40, 3),
+    ('beef', 60, 4),
+    ('water', 8, 20)
+) AS seed(item_code, price, stock)
+JOIN catalog_items item ON item.code = seed.item_code
+WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET'
+ON CONFLICT (location_id, catalog_item_id) DO NOTHING;

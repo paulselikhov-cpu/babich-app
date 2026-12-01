@@ -6,6 +6,7 @@ import com.platform.chat.engines.domainEvent.events.CharacterUpdatedEvent;
 import com.platform.chat.engines.domainEvent.events.CoinsChangedEvent;
 import com.platform.chat.engines.domainEvent.events.ElectionClosedEvent;
 import com.platform.chat.engines.domainEvent.events.ElectionStartedEvent;
+import com.platform.chat.engines.domainEvent.events.ItemPurchasedEvent;
 import com.platform.chat.engines.domainEvent.events.PollClosedEvent;
 import com.platform.chat.engines.domainEvent.events.XpChangedEvent;
 import com.platform.chat.engines.transactionLog.enums.CoinUpdateReason;
@@ -52,6 +53,7 @@ class DomainEventSerializationTest {
                 new XpChangedEvent(2L, 5L, CoinUpdateReason.WORK_SHIFT, null),
                 new ElectionStartedEvent(1L, 10L, 5L),
                 new ElectionClosedEvent(1L, 10L, "Вася"),
+                new ItemPurchasedEvent(2L, 3L, 4L, 120L, 2L),
                 new PollClosedEvent(1L, 10L, "ELECTION", "DISTRICT")
         );
     }
@@ -87,6 +89,20 @@ class DomainEventSerializationTest {
         assertThat(replayed.getAmount()).isEqualTo(100L);
         assertThat(replayed.getRelatedEntityId()).isEqualTo(7L);
         assertThat(replayed.getReason()).isEqualTo(CoinUpdateReason.WORK_SHIFT);
+    }
+
+    @Test
+    @DisplayName("Данные покупки доступны после replay доменного события")
+    void itemPurchasedEventGettersWorkAfterReplay() throws Exception {
+        ItemPurchasedEvent original = new ItemPurchasedEvent(2L, 3L, 4L, 120L, 2L);
+
+        ItemPurchasedEvent replayed = (ItemPurchasedEvent) mapper.readValue(
+                mapper.writeValueAsString(original), DomainEvent.class);
+
+        assertThat(replayed.getCharacterId()).isEqualTo(2L);
+        assertThat(replayed.getLocationId()).isEqualTo(4L);
+        assertThat(replayed.getTotalAmount()).isEqualTo(120L);
+        assertThat(replayed.getItemCount()).isEqualTo(2L);
     }
 
     @Test

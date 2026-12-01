@@ -37,7 +37,8 @@ public class LocationUsersService {
             SystemRoleType.GOVERNOR,
             SystemRoleType.MAYOR,
             SystemRoleType.BANK_DIRECTOR,
-            SystemRoleType.REAL_ESTATE_DIRECTOR
+            SystemRoleType.REAL_ESTATE_DIRECTOR,
+            SystemRoleType.GENERAL_MARKET_DIRECTOR
     );
 
     /**
@@ -55,7 +56,9 @@ public class LocationUsersService {
             SystemLocationCode.BANK,
             EnumSet.of(SystemRoleType.BANK_DIRECTOR, SystemRoleType.BANK_EMPLOYEE),
             SystemLocationCode.REAL_ESTATE_MARKET,
-            EnumSet.of(SystemRoleType.REAL_ESTATE_DIRECTOR)
+            EnumSet.of(SystemRoleType.REAL_ESTATE_DIRECTOR),
+            SystemLocationCode.GENERAL_MARKET,
+            EnumSet.of(SystemRoleType.GENERAL_MARKET_DIRECTOR, SystemRoleType.GENERAL_MARKET_EMPLOYEE)
     );
 
     private final LocationUserRepository locationUserRepository;

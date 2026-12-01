@@ -38,7 +38,8 @@ public class EnergyService {
      */
     @Transactional
     public void consumeEnergy(Long userId, int amount) {
-        ChatUser user = getUser(userId);
+        ChatUser user = chatUserRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + userId));
         int current = computeEnergy(user);
         if (current < amount) {
             throw new IllegalStateException(
@@ -53,13 +54,20 @@ public class EnergyService {
      * Мгновенно восстанавливает amount единиц (например, от предмета или события).
      */
     @Transactional
-    public void restoreEnergy(Long userId, int amount) {
-        ChatUser user = getUser(userId);
+    public int restoreEnergy(Long userId, int amount) {
+        if (amount <= 0) {
+            throw new IllegalArgumentException("Количество восстанавливаемой энергии должно быть положительным");
+        }
+        ChatUser user = chatUserRepository.findByIdForUpdate(userId)
+                .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + userId));
         int current = computeEnergy(user);
-        int restored = Math.min(current + amount, MAX_ENERGY);
+        int restored = (int) Math.min((long) current + amount, MAX_ENERGY);
+        if (restored == current) return 0;
+
         user.setEnergy(restored);
         user.setEnergyLastUpdated(LocalDateTime.now());
         chatUserRepository.save(user);
+        return restored - current;
     }
 
     // ── private ──────────────────────────────────────────────────────────────
