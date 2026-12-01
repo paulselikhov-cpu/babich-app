@@ -22,5 +22,9 @@ public enum SystemRoleType {
     BANK_EMPLOYEE,      // Сотрудник банка — N слотов
 
     // === Рынок недвижимости (REAL_ESTATE_MARKET) ===
-    REAL_ESTATE_DIRECTOR // Владелец рынка недвижимости — 1 слот
+    REAL_ESTATE_DIRECTOR, // Владелец рынка недвижимости — 1 слот
+
+    // === Магазин (GENERAL_MARKET) ===
+    GENERAL_MARKET_DIRECTOR, // Директор магазина — 1 слот
+    GENERAL_MARKET_EMPLOYEE // Сотрудник магазина
 }
