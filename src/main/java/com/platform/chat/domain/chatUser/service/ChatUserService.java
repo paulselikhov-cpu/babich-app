@@ -80,34 +80,27 @@ public class ChatUserService {
      *
      * <p>Ручки исторически принимают {@code characterId} параметром запроса, а не
      * берут его из {@code Principal}; без такой проверки любой залогиненный игрок
-     * мог читать/менять состояние чужого персонажа (IDOR). Принимаются три формы
-     * идентификатора, потому что фронт использует и {@code ChatUser.id}, и
-     * {@code User.id}: id своего персонажа, id своего аккаунта и id любого
-     * персонажа этого же аккаунта (персонажей может быть несколько — по одному
-     * на район).</p>
+     * мог читать/менять состояние чужого персонажа (IDOR). Разрешён id любого
+     * персонажа этого аккаунта (персонажей может быть несколько — по одному на
+     * район). Для совместимости разрешён и {@code User.id}, только если он не
+     * совпадает с id чужого персонажа.</p>
      *
-     * @throws AccessDeniedException если персонаж не найден, id не указан
-     *                               или принадлежит чужому аккаунту
+     * @throws AccessDeniedException если аккаунт не найден, id не указан
+     *                               или персонаж принадлежит чужому аккаунту
      */
     public void assertCharacterOwnedBy(String username, Long characterId) {
         if (characterId == null) {
             throw new AccessDeniedException("Персонаж не указан");
         }
 
-        ChatUser actor = getChatUserByUserName(username);
-        if (actor == null) {
-            throw new AccessDeniedException("Персонаж не найден");
-        }
+        User actor = userRepository.findByUsername(username)
+                .orElseThrow(() -> new AccessDeniedException("Пользователь не найден"));
+        ChatUser requestedCharacter = chatUserRepository.findById(characterId).orElse(null);
+        boolean ownCharacter = requestedCharacter != null
+                && Objects.equals(requestedCharacter.getUserId(), actor.getId());
+        boolean ownAccountIdWithoutCharacter = characterId.equals(actor.getId()) && requestedCharacter == null;
 
-        if (characterId.equals(actor.getId()) || characterId.equals(actor.getUserId())) {
-            return;
-        }
-
-        boolean sameAccount = chatUserRepository.findById(characterId)
-                .map(other -> Objects.equals(other.getUserId(), actor.getUserId()))
-                .orElse(false);
-
-        if (!sameAccount) {
+        if (!ownCharacter && !ownAccountIdWithoutCharacter) {
             log.warn("Отклонён доступ к чужому персонажу: actorId={}, requestedCharacterId={}",
                     actor.getId(), characterId);
             throw new AccessDeniedException("Доступ к чужому персонажу запрещён");
