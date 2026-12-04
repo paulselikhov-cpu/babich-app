@@ -25,6 +25,9 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     // все системные локации района
     List<Location> findByDistrictIdAndType(Long districtId, LocationType type);
 
+    // все локации района, в том числе системные и пользовательские
+    List<Location> findByDistrictIdOrderByIdAsc(Long districtId);
+
     /**
      * Найти локацию по коду ВНУТРИ района.
      *

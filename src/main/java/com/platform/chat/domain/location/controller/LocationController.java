@@ -3,6 +3,8 @@ package com.platform.chat.domain.location.controller;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.dto.AddRoomRequest;
 import com.platform.chat.domain.location.dto.CreateLocationRequest;
+import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
+import com.platform.chat.domain.location.dto.LocationXpUpdateRequest;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.entity.Location;
@@ -11,6 +13,7 @@ import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.service.RoomService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
@@ -56,6 +59,34 @@ public class LocationController {
     public List<LocationResponse> getMyLocations(@PathVariable Long characterId, Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         return locationService.getMyLocations(characterId);
+    }
+
+    /** Системные и пользовательские локации района для таблицы администратора. */
+    @GetMapping("/district/{districtId}")
+    public ResponseEntity<List<DistrictLocationAdminResponse>> getDistrictLocations(
+            @PathVariable Long districtId,
+            Principal principal) {
+        if (isNotAdmin(principal)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(locationService.getDistrictLocations(districtId));
+    }
+
+    /** Изменить XP локации района. Только ADMIN. */
+    @PutMapping("/district/{districtId}/{locationId}/xp")
+    public ResponseEntity<DistrictLocationAdminResponse> updateDistrictLocationXp(
+            @PathVariable Long districtId,
+            @PathVariable Long locationId,
+            @Valid @RequestBody LocationXpUpdateRequest request,
+            Principal principal) {
+        if (isNotAdmin(principal)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(locationService.updateDistrictLocationXp(
+                districtId,
+                locationId,
+                request.xpLocation()
+        ));
     }
 
     /**
@@ -224,5 +255,9 @@ public class LocationController {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         locationService.deleteLocation(locationId, characterId);
         return ResponseEntity.ok().build();
+    }
+
+    private boolean isNotAdmin(Principal principal) {
+        return principal == null || !chatUserService.isAdmin(principal.getName());
     }
 }

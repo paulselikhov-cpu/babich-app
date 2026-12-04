@@ -3,6 +3,7 @@ package com.platform.chat.domain.location.service;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.location.dto.LocationResponse;
+import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.enums.LocationUserRole;
@@ -25,6 +26,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -64,6 +66,30 @@ public class LocationService {
      */
     public List<Location> getSystemLocations() {
         return locationRepository.findByType(LocationType.SYSTEM);
+    }
+
+    /** Все системные и пользовательские локации района для администрирования. */
+    @Transactional(readOnly = true)
+    public List<DistrictLocationAdminResponse> getDistrictLocations(Long districtId) {
+        return locationRepository.findByDistrictIdOrderByIdAsc(districtId).stream()
+                .map(DistrictLocationAdminResponse::from)
+                .toList();
+    }
+
+    /** Обновить XP локации, убедившись, что она принадлежит указанному району. */
+    @Transactional
+    public DistrictLocationAdminResponse updateDistrictLocationXp(
+            Long districtId,
+            Long locationId,
+            Long xpLocation) {
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        if (!Objects.equals(location.getDistrict().getId(), districtId)) {
+            throw new LocationNotFoundException(locationId);
+        }
+
+        location.setXpLocation(xpLocation);
+        return DistrictLocationAdminResponse.from(locationRepository.save(location));
     }
 
     /**

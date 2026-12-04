@@ -1,6 +1,7 @@
 package com.platform.chat.domain.location.dto;
 
 import com.platform.chat.domain.location.entity.Location;
+import com.platform.chat.domain.location.enums.LocationLevel;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.enums.LocationType;
 import lombok.Data;
@@ -28,6 +29,10 @@ public class LocationResponse {
     private LocationType type;
     private LocalDateTime createdAt;
     private String templateName;
+    private String templateImageUrl;
+    private Long xpLocation;
+    private Integer locationLevel;
+    private Long xpThreshold;
 
     // роль текущего пользователя в этой локации
     private String memberRole;
@@ -45,13 +50,11 @@ public class LocationResponse {
         dto.setTemplateName(location.getTemplate() != null
                 ? location.getTemplate().getName() : null);
         dto.setMemberRole(role != null ? role.name() : "MEMBER");
+        setLocationProgress(location, dto);
         return dto;
     }
 
-    /**
-     * Создать DTO из системной локации (без роли участника).
-     * Используется для списка системных локаций района.
-     */
+    /** Создать DTO для локации, к которой у персонажа нет записи участия. */
     public static LocationResponse fromEntity(Location location) {
         LocationResponse dto = new LocationResponse();
         dto.setId(location.getId());
@@ -61,6 +64,17 @@ public class LocationResponse {
         dto.setType(location.getType());
         dto.setCreatedAt(location.getCreatedAt());
         dto.setMemberRole("SYSTEM");
+        setLocationProgress(location, dto);
         return dto;
+    }
+
+    private static void setLocationProgress(Location location, LocationResponse dto) {
+        long xp = location.getXpLocation() == null ? 0L : location.getXpLocation();
+        LocationLevel level = LocationLevel.fromXp(xp);
+        dto.setTemplateImageUrl(location.getTemplate() != null
+                ? location.getTemplate().getImageUrl() : null);
+        dto.setXpLocation(xp);
+        dto.setLocationLevel(level.getLevelNumber());
+        dto.setXpThreshold(level.getNextLevelXpThreshold());
     }
 }
