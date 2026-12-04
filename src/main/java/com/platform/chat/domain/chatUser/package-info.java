@@ -1,6 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
                 "chat.domain.location",
+                "chat.domain.wallet",
                 "auth::userRepository",
         },
         type = ApplicationModule.Type.OPEN

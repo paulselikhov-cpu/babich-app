@@ -107,68 +107,132 @@ VALUES ('CENTRAL', 'Центральный район', 'Первый район
 -- ===================================
 
 -- 1. Мэрия
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'CITY_HALL', 'SYSTEM', 'Мэрия', 'Управление районом. Здесь решаются все административные вопросы.', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'CITY_HALL'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'CITY_HALL')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'CITY_HALL', 'SYSTEM', 'Мэрия', 'Управление районом. Здесь решаются все административные вопросы.', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'CITY_HALL');
 
 -- 2. Площадь Ленина
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь бомжи могут переночевать в комнате "Тёплые трубы".', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'LENIN_SQUARE'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'LENIN_SQUARE')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь бомжи могут переночевать в комнате "Тёплые трубы".', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'LENIN_SQUARE');
 
 -- 3. Полицейский участок
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'POLICE_STATION', 'SYSTEM', 'Полицейский участок', 'База civic_role. Сюда обращаются по вопросам правопорядка.', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'POLICE_STATION'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'POLICE_STATION')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'POLICE_STATION', 'SYSTEM', 'Полицейский участок', 'База civic_role. Сюда обращаются по вопросам правопорядка.', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'POLICE_STATION');
 
 -- 4. Тюрьма
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'PRISON', 'SYSTEM', 'Тюрьма', 'Место временного содержания нарушителей.', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'PRISON'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'PRISON')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'PRISON', 'SYSTEM', 'Тюрьма', 'Место временного содержания нарушителей.', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'PRISON');
 
 -- 5. Банк
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'BANK', 'SYSTEM', 'Банк', 'Системная локация. Директор назначается мэрией. Вклады, ипотека и другие финансовые услуги.', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'BANK'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'BANK')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'BANK', 'SYSTEM', 'Банк', 'Системная локация. Директор назначается мэрией. Вклады, ипотека и другие финансовые услуги.', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'BANK');
 
 -- 6. Склад
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'WAREHOUSE', 'SYSTEM', 'Склад', 'Доступен только владельцам бизнеса. Здесь можно закупить товары для своего бизнеса.', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'WAREHOUSE'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'WAREHOUSE')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'WAREHOUSE', 'SYSTEM', 'Склад', 'Доступен только владельцам бизнеса. Здесь можно закупить товары для своего бизнеса.', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'WAREHOUSE');
 
 -- 7. Магазин
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин района', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'GENERAL_MARKET'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'GENERAL_MARKET')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин района', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'GENERAL_MARKET');
 
 -- 8. Рынок недвижимости
-INSERT INTO locations (district_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, 'REAL_ESTATE_MARKET', 'SYSTEM', 'Рынок недвижимости', 'Купля-продажа локаций. Владелец назначается мэрией и берёт комиссию со сделок.', FALSE, 0, NOW()
-FROM districts d WHERE d.code = 'CENTRAL'
-                   AND NOT EXISTS (
-        SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'REAL_ESTATE_MARKET'
-    );
+WITH new_wallet AS (
+    INSERT INTO wallets (balance, wallet_type)
+    SELECT 0, 'LOCATION_WALLET'
+    WHERE EXISTS (
+        SELECT 1 FROM districts d WHERE d.code = 'CENTRAL'
+          AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'REAL_ESTATE_MARKET')
+    )
+    RETURNING id
+)
+INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
+SELECT d.id, w.id, 'REAL_ESTATE_MARKET', 'SYSTEM', 'Рынок недвижимости', 'Купля-продажа локаций. Владелец назначается мэрией и берёт комиссию со сделок.', FALSE, 0, NOW()
+FROM districts d CROSS JOIN new_wallet w
+WHERE d.code = 'CENTRAL'
+  AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'REAL_ESTATE_MARKET');
 
 -- ===================================
 -- Комнаты для системных локаций
@@ -297,13 +361,7 @@ FROM (VALUES
 JOIN catalog_items item ON item.code = seed.code
 ON CONFLICT (id) DO NOTHING;
 
--- Кошелёк и стартовый склад магазина в каждом районе
-INSERT INTO location_wallets (location_id, balance)
-SELECT l.id, 0
-FROM locations l
-WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET'
-ON CONFLICT (location_id) DO NOTHING;
-
+-- Стартовый склад магазина в каждом районе
 INSERT INTO location_items (location_id, catalog_item_id, price, stock)
 SELECT l.id, item.id, seed.price, seed.stock
 FROM locations l

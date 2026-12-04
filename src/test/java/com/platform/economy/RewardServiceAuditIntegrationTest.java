@@ -2,6 +2,7 @@ package com.platform.economy;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.engines.transactionLog.entity.TransactionLog;
 import com.platform.chat.engines.transactionLog.enums.CoinUpdateReason;
 import com.platform.chat.engines.transactionLog.repository.TransactionLogRepository;
@@ -101,7 +102,7 @@ class RewardServiceAuditIntegrationTest {
         user.setCharacterName(uniqueName);
         user.setUsername(uniqueName);
         user.setDistrictId(1L);
-        user.setCoinBalance(START_BALANCE);
+        user.setWallet(Wallet.userWallet(START_BALANCE));
         user.setXpUser(START_XP);
         user.setGameStatus("HOMELESS");
         ChatUser saved = chatUserRepository.save(user);
@@ -116,7 +117,7 @@ class RewardServiceAuditIntegrationTest {
         coinService.giveCoins(characterId, amount, CoinUpdateReason.WORK_SHIFT, null);
 
         ChatUser user = chatUserRepository.findById(characterId).orElseThrow();
-        assertThat(user.getCoinBalance()).isEqualTo(START_BALANCE + amount);
+        assertThat(user.getWallet().getBalance()).isEqualTo(START_BALANCE + amount);
 
         // аудит пишет подписчик CoinsChangedEvent (@ApplicationModuleListener) —
         // наличие записи подтверждает сквозной путь: сервис → событие → подписчик → аудит
@@ -137,7 +138,7 @@ class RewardServiceAuditIntegrationTest {
         coinService.takeCoins(characterId, amount, CoinUpdateReason.LOCATION_CREATE, 777L);
 
         ChatUser user = chatUserRepository.findById(characterId).orElseThrow();
-        assertThat(user.getCoinBalance()).isEqualTo(START_BALANCE - amount);
+        assertThat(user.getWallet().getBalance()).isEqualTo(START_BALANCE - amount);
 
         // аудит списания: amount отрицательный, связанная сущность сохраняется
         List<TransactionLog> logs = awaitAuditLogs(characterId, CoinUpdateReason.LOCATION_CREATE);
@@ -161,7 +162,7 @@ class RewardServiceAuditIntegrationTest {
                 .hasMessageContaining("Недостаточно монет");
 
         ChatUser user = chatUserRepository.findById(characterId).orElseThrow();
-        assertThat(user.getCoinBalance()).isEqualTo(START_BALANCE);
+        assertThat(user.getWallet().getBalance()).isEqualTo(START_BALANCE);
 
         // событие не публиковалось — аудит-запись не должна появиться
         assertThat(transactionLogRepository.findByUserIdAndReason(

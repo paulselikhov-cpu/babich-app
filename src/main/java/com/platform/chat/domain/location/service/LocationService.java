@@ -16,11 +16,13 @@ import com.platform.chat.domain.location.exception.LocationNotFoundException;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationTemplateRepository;
+import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.port.RoomContentCleaner;
 import com.platform.chat.domain.room.repository.RoomReadStatusRepository;
 import com.platform.chat.domain.room.repository.RoomRepository;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -52,6 +54,7 @@ public class LocationService {
     private final ChatUserRepository chatUserRepository;
     private final DistrictRepository districtRepository;
     private final LocationPaymentPort locationPaymentPort;
+    private final WalletRepository walletRepository;
 
     /**
      * Получить все публичные пользовательские локации.
@@ -90,6 +93,26 @@ public class LocationService {
 
         location.setXpLocation(xpLocation);
         return DistrictLocationAdminResponse.from(locationRepository.save(location));
+    }
+
+    /** Изменить баланс кошелька локации района под блокировкой кошелька. */
+    @Transactional
+    public DistrictLocationAdminResponse updateDistrictLocationWalletBalance(
+            Long districtId,
+            Long locationId,
+            Long walletBalance) {
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        if (!Objects.equals(location.getDistrict().getId(), districtId)) {
+            throw new LocationNotFoundException(locationId);
+        }
+
+        Wallet wallet = walletRepository.findByIdForUpdate(location.getWallet().getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Кошелёк локации не найден: " + locationId));
+        location.setWallet(wallet);
+        wallet.setBalance(walletBalance);
+        return DistrictLocationAdminResponse.from(location);
     }
 
     /**
@@ -232,10 +255,10 @@ public class LocationService {
 
         // шаг 3: если шаблон платный — проверяем баланс
         if (template.getPriceCoin() > 0) {
-            if (character.getCoinBalance() < template.getPriceCoin()) {
+            if (character.getWallet().getBalance() < template.getPriceCoin()) {
                 throw new RuntimeException(
                         "Недостаточно Coin. Нужно: " + template.getPriceCoin() +
-                                ", есть: " + character.getCoinBalance()
+                                ", есть: " + character.getWallet().getBalance()
                 );
             }
         }
@@ -271,6 +294,7 @@ public class LocationService {
         // Пользовательская локация: пока всем ставим HOME (жилая).
         // Механизм выбора бизнес-локации (LocationType.BUSINESS) появится позже.
         location.setType(LocationType.DEFAULT);
+        location.setWallet(Wallet.locationWallet());
         location.setInviteCode(generateUniqueInviteCode());
 
         Location savedLocation = locationRepository.save(location);
@@ -384,10 +408,10 @@ public class LocationService {
                             "Персонаж не найден"
                     ));
 
-            if (character.getCoinBalance() < price) {
+            if (character.getWallet().getBalance() < price) {
                 throw new RuntimeException(
                         "Недостаточно Coin. Нужно: " + price +
-                                ", есть: " + character.getCoinBalance()
+                                ", есть: " + character.getWallet().getBalance()
                 );
             }
             locationPaymentPort.chargeRoomExtension(characterId, price, locationId);

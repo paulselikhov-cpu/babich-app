@@ -2,6 +2,7 @@ package com.platform.chat.domain.location.repository;
 
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -22,10 +23,12 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     // все системные локации (по всем районам)
     List<Location> findByType(LocationType type);
 
-    // все системные локации района
+    // Баланс кошелька добавляется в LocationResponse после завершения транзакции.
+    @EntityGraph(attributePaths = "wallet")
     List<Location> findByDistrictIdAndType(Long districtId, LocationType type);
 
     // все локации района, в том числе системные и пользовательские
+    @EntityGraph(attributePaths = "wallet")
     List<Location> findByDistrictIdOrderByIdAsc(Long districtId);
 
     /**

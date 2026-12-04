@@ -19,12 +19,12 @@ public interface DistrictRepository extends JpaRepository<District, Long> {
     /**
      * Получить все районы с их системными локациями (JOIN FETCH для избежания LazyInitializationException)
      */
-    @Query("SELECT DISTINCT d FROM District d LEFT JOIN FETCH d.systemLocations")
+    @Query("SELECT DISTINCT d FROM District d LEFT JOIN FETCH d.systemLocations l LEFT JOIN FETCH l.wallet")
     List<District> findAllWithSystemLocations();
     
     /**
      * Получить район по ID с его системными локациями
      */
-    @Query("SELECT d FROM District d LEFT JOIN FETCH d.systemLocations WHERE d.id = :id")
+    @Query("SELECT d FROM District d LEFT JOIN FETCH d.systemLocations l LEFT JOIN FETCH l.wallet WHERE d.id = :id")
     Optional<District> findByIdWithSystemLocations(Long id);
 }

@@ -55,7 +55,7 @@ public class WorkService {
         return new WorkResultResponse(
                 COINS_PER_SHIFT,
                 XP_PER_SHIFT,
-                refreshed.getCoinBalance(),
+                refreshed.getWallet().getBalance(),
                 refreshed.getXpUser(),
                 energyService.getCurrentEnergy(userId)
         );

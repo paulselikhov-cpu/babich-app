@@ -2,6 +2,7 @@
         allowedDependencies = {
                 "chat.domain.chatUser",
                 "chat.domain.location",
+                "chat.domain.wallet",
                 "chat.engines.domainEvent",
                 "chat.engines.economy",
                 "chat.engines.transactionLog"

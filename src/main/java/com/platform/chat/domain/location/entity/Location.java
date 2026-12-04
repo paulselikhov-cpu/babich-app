@@ -5,6 +5,8 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.room.entity.Room;
+import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.wallet.entity.WalletType;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -116,6 +118,21 @@ public class Location {
      */
     @Column(name = "xp_location", nullable = false)
     private Long xpLocation = 0L;
+
+    /**
+     * Кошелёк локации.
+     */
+    @JsonIgnore
+    @OneToOne(fetch = FetchType.LAZY, optional = false, cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "wallet_id", nullable = false, unique = true)
+    private Wallet wallet;
+
+    public void setWallet(Wallet wallet) {
+        if (wallet != null && wallet.getWalletType() != WalletType.LOCATION_WALLET) {
+            throw new IllegalArgumentException("Для локации требуется кошелёк типа LOCATION_WALLET");
+        }
+        this.wallet = wallet;
+    }
 
     /**
      * Идентификатор группировки, владеющей локацией. Без FK на {@link Gang}

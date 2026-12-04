@@ -1,6 +1,7 @@
 package com.platform.civic.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.engines.application.service.ApplicationService;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.engines.application.enums.ApplicationType;
@@ -114,7 +115,7 @@ class ApplicationResolvedIntegrationTest {
         user.setCharacterName(uniqueName);
         user.setUsername(uniqueName);
         user.setDistrictId(1L);
-        user.setCoinBalance(START_BALANCE);
+        user.setWallet(Wallet.userWallet(START_BALANCE));
         user.setXpUser(50L);
         user.setGameStatus("HOMELESS");
         ChatUser saved = chatUserRepository.save(user);

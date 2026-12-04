@@ -2,9 +2,12 @@ package com.platform.chat.domain.district;
 
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,20 +44,25 @@ class DistrictSystemLocationsIntegrationTest {
     @Autowired
     private LocationRepository locationRepository;
 
+    @Autowired
+    private LocationService locationService;
+
     @Test
-    @DisplayName("systemLocations района содержит только локации с type = SYSTEM")
-    void systemLocationsContainsOnlySystemLocations() {
+    @DisplayName("Системные локации района загружаются с кошельками, баланс можно изменить")
+    void systemLocationsAreFilteredAndWalletBalancesCanBeUpdated() {
         String code = "TEST-DIST-" + System.nanoTime();
         District district = new District();
         district.setCode(code);
         district.setName("Тестовый район " + code);
         district = districtRepository.save(district);
+        Long districtId = district.getId();
 
         Location systemLocation = new Location();
         systemLocation.setDistrict(district);
         systemLocation.setName("Мэрия (тест)");
         systemLocation.setCode("CITY_HALL");
         systemLocation.setType(LocationType.SYSTEM);
+        systemLocation.setWallet(Wallet.locationWallet());
         systemLocation = locationRepository.save(systemLocation);
 
         Location userLocation = new Location();
@@ -63,6 +71,7 @@ class DistrictSystemLocationsIntegrationTest {
         userLocation.setCode("PLAYER_" + (System.nanoTime() % 1_000_000));
         userLocation.setType(LocationType.DEFAULT);
         userLocation.setIsPublic(false);
+        userLocation.setWallet(Wallet.locationWallet());
         userLocation = locationRepository.save(userLocation);
 
         District loaded = districtRepository.findByIdWithSystemLocations(district.getId()).orElseThrow();
@@ -77,5 +86,25 @@ class DistrictSystemLocationsIntegrationTest {
         assertThat(systemLocations)
                 .extracting(Location::getId)
                 .doesNotContain(userLocation.getId());
+
+        List<Location> listedSystemLocations = districtRepository.findAllWithSystemLocations().stream()
+                .filter(d -> d.getId().equals(districtId))
+                .findFirst()
+                .orElseThrow()
+                .getSystemLocations();
+        assertThat(listedSystemLocations)
+                .extracting(location -> location.getWallet().getBalance())
+                .containsExactly(0L);
+
+        assertThat(locationRepository.findByDistrictIdAndType(districtId, LocationType.SYSTEM))
+                .extracting(location -> location.getWallet().getBalance())
+                .containsExactly(0L);
+
+        DistrictLocationAdminResponse updated = locationService.updateDistrictLocationWalletBalance(
+                districtId,
+                systemLocation.getId(),
+                75L
+        );
+        assertThat(updated.walletBalance()).isEqualTo(75L);
     }
 }

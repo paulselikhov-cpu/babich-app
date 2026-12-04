@@ -30,15 +30,13 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
     @Query("SELECT c FROM ChatUser c WHERE c.userId = :userId")
     List<ChatUser> findAllByUserId(@Param("userId") Long userId);
 
-    // SELECT ... FOR UPDATE: блокирует строку до конца транзакции.
-    // Нужен CoinService — там read-check-write баланса, без блокировки
-    // конкурентные списания читают один и тот же баланс и обе проходят
-    // проверку «достаточно монет» (двойное списание), а начисления теряются.
+    // Блокирует персонажа в начале операций CoinService; фактический баланс
+    // дополнительно защищается блокировкой связанной строки Wallet.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM ChatUser c WHERE c.id = :id")
     Optional<ChatUser> findByIdForUpdate(@Param("id") Long id);
 
-    @Query("SELECT c.coinBalance FROM ChatUser c WHERE c.id = :id")
+    @Query("SELECT c.wallet.balance FROM ChatUser c WHERE c.id = :id")
     Optional<Long> findCoinBalanceById(@Param("id") Long id);
 
     // найти персонажа пользователя в конкретном районе

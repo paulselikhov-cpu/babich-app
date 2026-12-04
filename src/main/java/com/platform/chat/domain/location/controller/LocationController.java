@@ -5,6 +5,7 @@ import com.platform.chat.domain.location.dto.AddRoomRequest;
 import com.platform.chat.domain.location.dto.CreateLocationRequest;
 import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.dto.LocationXpUpdateRequest;
+import com.platform.chat.domain.location.dto.LocationWalletBalanceUpdateRequest;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.entity.Location;
@@ -86,6 +87,23 @@ public class LocationController {
                 districtId,
                 locationId,
                 request.xpLocation()
+        ));
+    }
+
+    /** Изменить баланс кошелька локации района. Только ADMIN. */
+    @PutMapping("/district/{districtId}/{locationId}/wallet-balance")
+    public ResponseEntity<DistrictLocationAdminResponse> updateDistrictLocationWalletBalance(
+            @PathVariable Long districtId,
+            @PathVariable Long locationId,
+            @Valid @RequestBody LocationWalletBalanceUpdateRequest request,
+            Principal principal) {
+        if (isNotAdmin(principal)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
+        return ResponseEntity.ok(locationService.updateDistrictLocationWalletBalance(
+                districtId,
+                locationId,
+                request.walletBalance()
         ));
     }
 

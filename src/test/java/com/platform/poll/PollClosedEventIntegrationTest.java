@@ -4,6 +4,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.chatUser.enums.SystemRoleType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.repository.LocationRepository;
@@ -63,7 +64,7 @@ class PollClosedEventIntegrationTest {
         user.setCharacterName("PollClosedTest_" + unique);
         user.setUsername("PollClosedTest_" + unique);
         user.setDistrictId(1L);
-        user.setCoinBalance(1000L);
+        user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(50L);
         user.setGameStatus("HOMELESS");
         initiatorId = chatUserRepository.save(user).getId();

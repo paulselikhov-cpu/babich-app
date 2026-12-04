@@ -10,6 +10,7 @@ import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.repository.RoomReadStatusRepository;
@@ -111,6 +112,7 @@ class ChatRoomIntegrationTest {
         created.setIsPublic(false);
         created.setOwner(author);
         created.setInviteCode(String.valueOf(unique % 1_000_000_000_000L));
+        created.setWallet(Wallet.locationWallet());
         location = locationRepository.save(created);
 
         Room createdRoom = new Room();
@@ -133,7 +135,7 @@ class ChatRoomIntegrationTest {
         user.setCharacterName(username);
         user.setUsername(username);
         user.setDistrictId(district.getId());
-        user.setCoinBalance(1000L);
+        user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(0L);
         user.setGameStatus("HOMELESS");
         return chatUserRepository.save(user);

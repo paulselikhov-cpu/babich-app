@@ -35,7 +35,7 @@ public interface LocationUserRepository extends JpaRepository<LocationUser, Long
     List<LocationUser> findByLocationId(Long locationId);
 
     // все локации конкретного персонажа
-    @EntityGraph(attributePaths = {"location", "location.template"})
+    @EntityGraph(attributePaths = {"location", "location.template", "location.wallet"})
     List<LocationUser> findByCharacterId(Long characterId);
 
     // модераторы и владелец конкретной локации

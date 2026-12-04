@@ -8,6 +8,7 @@ import com.platform.chat.domain.chatUser.dto.CharacterUpdateRequest;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -177,7 +178,7 @@ public class ChatUserService {
             character.setGameStatus(request.gameStatus());
         }
         if (request.coinBalance() != null) {
-            character.setCoinBalance(request.coinBalance());
+            character.getWallet().setBalance(request.coinBalance());
         }
         if (request.energy() != null) {
             character.setEnergy(request.energy());
@@ -283,7 +284,7 @@ public class ChatUserService {
         chatUser.setAvatarUrl(request.getAvatarUrl());
         chatUser.setRole(isAdminOwnerAccount(username) ? ChatRole.ADMIN : ChatRole.USER);  // по умолчанию USER, кроме аккаунта-админа
         chatUser.setRating(0);
-        chatUser.setCoinBalance(0L);
+        chatUser.setWallet(Wallet.userWallet());
         chatUser.setXpUser(0L);
         chatUser.setEnergy(100);
         chatUser.setGameStatus("HOMELESS");

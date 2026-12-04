@@ -6,6 +6,8 @@ import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
+import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.wallet.entity.WalletType;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -83,10 +85,27 @@ public class ChatUser {
     private Integer rating = 0;
 
     /**
-     * Баланс внутренней валюты Coin.
+     * Игровой кошелёк персонажа.
      */
-    @Column(name = "coin_balance", nullable = false)
-    private Long coinBalance = 0L;
+    @JsonIgnore
+    @OneToOne(fetch = FetchType.EAGER, optional = false, cascade = CascadeType.PERSIST)
+    @JoinColumn(name = "wallet_id", nullable = false, unique = true)
+    private Wallet wallet;
+
+    public void setWallet(Wallet wallet) {
+        if (wallet != null && wallet.getWalletType() != WalletType.USER_WALLET) {
+            throw new IllegalArgumentException("Для персонажа требуется кошелёк типа USER_WALLET");
+        }
+        this.wallet = wallet;
+    }
+
+    /**
+     * Баланс для совместимости REST-представления персонажа.
+     */
+    @Transient
+    public Long getCoinBalance() {
+        return wallet == null ? 0L : wallet.getBalance();
+    }
 
     // Поля профиля персонажа
     private String gender;

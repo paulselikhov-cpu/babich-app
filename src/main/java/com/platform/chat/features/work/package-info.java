@@ -2,6 +2,7 @@
         "chat.engines.economy",
         "chat.engines.transactionLog",
         "chat.domain.chatUser",
+        "chat.domain.wallet",
 }, type = ApplicationModule.Type.OPEN)
 package com.platform.chat.features.work;
 

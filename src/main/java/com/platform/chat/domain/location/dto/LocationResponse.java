@@ -31,6 +31,7 @@ public class LocationResponse {
     private String templateName;
     private String templateImageUrl;
     private Long xpLocation;
+    private Long walletBalance;
     private Integer locationLevel;
     private Long xpThreshold;
 
@@ -50,7 +51,7 @@ public class LocationResponse {
         dto.setTemplateName(location.getTemplate() != null
                 ? location.getTemplate().getName() : null);
         dto.setMemberRole(role != null ? role.name() : "MEMBER");
-        setLocationProgress(location, dto);
+        setLocationDetails(location, dto);
         return dto;
     }
 
@@ -64,16 +65,17 @@ public class LocationResponse {
         dto.setType(location.getType());
         dto.setCreatedAt(location.getCreatedAt());
         dto.setMemberRole("SYSTEM");
-        setLocationProgress(location, dto);
+        setLocationDetails(location, dto);
         return dto;
     }
 
-    private static void setLocationProgress(Location location, LocationResponse dto) {
+    private static void setLocationDetails(Location location, LocationResponse dto) {
         long xp = location.getXpLocation() == null ? 0L : location.getXpLocation();
         LocationLevel level = LocationLevel.fromXp(xp);
         dto.setTemplateImageUrl(location.getTemplate() != null
                 ? location.getTemplate().getImageUrl() : null);
         dto.setXpLocation(xp);
+        dto.setWalletBalance(location.getWallet().getBalance());
         dto.setLocationLevel(level.getLevelNumber());
         dto.setXpThreshold(level.getNextLevelXpThreshold());
     }

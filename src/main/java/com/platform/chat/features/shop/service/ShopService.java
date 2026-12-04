@@ -10,6 +10,8 @@ import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
+import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.engines.domainEvent.events.CharacterUpdatedEvent;
 import com.platform.chat.engines.domainEvent.events.ItemPurchasedEvent;
 import com.platform.chat.engines.domainEvent.service.DomainEventPublisher;
@@ -29,11 +31,9 @@ import com.platform.chat.features.shop.entity.CatalogItem;
 import com.platform.chat.features.shop.entity.CatalogItemType;
 import com.platform.chat.features.shop.entity.Food;
 import com.platform.chat.features.shop.entity.LocationItem;
-import com.platform.chat.features.shop.entity.LocationWallet;
 import com.platform.chat.features.shop.entity.UserItem;
 import com.platform.chat.features.shop.repository.CatalogItemRepository;
 import com.platform.chat.features.shop.repository.LocationItemRepository;
-import com.platform.chat.features.shop.repository.LocationWalletRepository;
 import com.platform.chat.features.shop.repository.UserItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
@@ -58,7 +58,7 @@ public class ShopService {
     private final CatalogItemRepository catalogItemRepository;
     private final LocationItemRepository locationItemRepository;
     private final UserItemRepository userItemRepository;
-    private final LocationWalletRepository locationWalletRepository;
+    private final WalletRepository walletRepository;
     private final CoinService coinService;
     private final DomainEventPublisher eventPublisher;
 
@@ -84,7 +84,7 @@ public class ShopService {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
         requireSameDistrict(shop, character);
-        return new ShopBalanceResponse(character.getId(), character.getCoinBalance());
+        return new ShopBalanceResponse(character.getId(), character.getWallet().getBalance());
     }
 
     @Transactional(readOnly = true)
@@ -185,13 +185,14 @@ public class ShopService {
             updatedInventory.add(userItem);
         }
 
-        LocationWallet wallet = locationWalletRepository.findByLocationIdForUpdate(locationId)
-                .orElseGet(() -> createWallet(shop));
+        Wallet wallet = walletRepository.findByIdForUpdate(shop.getWallet().getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Кошелёк локации не найден: " + locationId));
         wallet.setBalance(addExact(wallet.getBalance(), totalAmount));
 
         locationItemRepository.saveAll(stock);
         userItemRepository.saveAll(updatedInventory);
-        locationWalletRepository.save(wallet);
+        walletRepository.save(wallet);
 
         Long currentBalance = chatUserRepository.findCoinBalanceById(characterId)
                 .orElseThrow(() -> new IllegalStateException("Баланс персонажа не найден"));
@@ -270,13 +271,6 @@ public class ShopService {
                 && member.getSystemRole() != SystemRoleType.GENERAL_MARKET_EMPLOYEE)) {
             throw new AccessDeniedException("Пополнять склад могут только директор и сотрудники магазина");
         }
-    }
-
-    private LocationWallet createWallet(Location shop) {
-        LocationWallet wallet = new LocationWallet();
-        wallet.setLocation(shop);
-        wallet.setBalance(0L);
-        return locationWalletRepository.save(wallet);
     }
 
     private ShopItemResponse toShopItemResponse(LocationItem item) {

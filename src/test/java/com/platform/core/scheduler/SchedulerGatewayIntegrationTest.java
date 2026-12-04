@@ -6,6 +6,7 @@ import com.platform.chat.engines.scheduledCheck.enums.ScheduledCheckStatus;
 import com.platform.chat.engines.scheduledCheck.service.SchedulerGateway;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.entity.Location;
+import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.chatUser.enums.SystemRoleType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
@@ -59,7 +60,7 @@ class SchedulerGatewayIntegrationTest {
         user.setCharacterName(uniqueName);
         user.setUsername(uniqueName);
         user.setDistrictId(1L);
-        user.setCoinBalance(1000L);
+        user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(50L);
         user.setGameStatus("HOMELESS");
         characterId = chatUserRepository.save(user).getId();

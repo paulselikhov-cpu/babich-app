@@ -10,6 +10,7 @@ public record DistrictLocationAdminResponse(
         String name,
         LocationType type,
         Long xpLocation,
+        Long walletBalance,
         int locationLevel,
         long xpThreshold
 ) {
@@ -22,6 +23,7 @@ public record DistrictLocationAdminResponse(
                 location.getName(),
                 location.getType(),
                 xp,
+                location.getWallet().getBalance(),
                 level.getLevelNumber(),
                 level.getNextLevelXpThreshold()
         );
