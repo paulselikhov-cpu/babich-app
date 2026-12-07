@@ -36,14 +36,6 @@ public class ApplicationSubmissionService {
         return submit(character, ApplicationType.REGISTER_PASSPORT);
     }
 
-    /** Подать заявку на рабочую лицензию от имени персонажа. */
-    public ApplicationSummary submitWorkLicence(ChatUser character) {
-        if (character.getWorkLicenceId() != null) {
-            throw rejected(ApplicationMessageKey.WORK_LICENCE_ALREADY_EXISTS);
-        }
-        return submit(character, ApplicationType.REGISTER_WORK_LICENCE);
-    }
-
     /**
      * Общая часть подачи: одна незакрытая заявка на тип, затем создание PENDING
      * (обработка — при одобрении сотрудником мэрии).

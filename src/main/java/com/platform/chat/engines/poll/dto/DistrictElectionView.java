@@ -3,7 +3,7 @@ package com.platform.chat.engines.poll.dto;
 import java.util.List;
 
 /**
- * Проекция состояния выборов губернатора в районе для фронтовой мини-таблицы
+ * Проекция состояния выборов мэра в районе для фронтовой мини-таблицы
  * на Площади Ленина. Собирается ElectionService как ответ на
  * GET /api/elections/district/{districtId}/overview.
  *

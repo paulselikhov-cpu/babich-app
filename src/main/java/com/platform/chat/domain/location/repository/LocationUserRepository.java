@@ -3,7 +3,6 @@ package com.platform.chat.domain.location.repository;
 import com.platform.chat.domain.location.dto.LocationUserProjection;
 import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.location.enums.LocationUserRole;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -45,19 +44,6 @@ public interface LocationUserRepository extends JpaRepository<LocationUser, Long
             List<LocationUserRole> roles
     );
 
-    // персонаж на конкретной должности в конкретной локации (для единоличных должностей)
-    Optional<LocationUser> findByLocationIdAndSystemRole(Long locationId, SystemRoleType systemRole);
-
-    // штат системной локации (держатели должностей)
-    List<LocationUser> findByLocationIdAndSystemRoleNotNull(Long locationId);
-
-    // все должности конкретного персонажа
-    List<LocationUser> findByCharacterIdAndSystemRoleNotNull(Long characterId);
-
-    // все занимающие конкретную должность в локации (кроме указанного персонажа)
-    List<LocationUser> findByLocationIdAndSystemRoleAndCharacterIdNot(
-            Long locationId, SystemRoleType systemRole, Long characterId);
-
     /**
      * LEFT JOIN на OnlineSession (присутствие, слайс chat.engines.chatRoom) — если записи нет, presenceId будет null
      * (значит офлайн). Онлайн — всегда первыми в списке, дальше по алфавиту.
@@ -69,8 +55,7 @@ public interface LocationUserRepository extends JpaRepository<LocationUser, Long
         lm.character.lastSeen,
         cp.id,
         r.id,
-        r.name,
-        lm.systemRole
+        r.name
     )
     FROM LocationUser lm
     LEFT JOIN OnlineSession cp

@@ -1,18 +1,14 @@
 package com.platform.poll;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.location.entity.Location;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
-import com.platform.chat.domain.location.enums.SystemLocationCode;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.location.repository.LocationUserRepository;
-import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.engines.domainEvent.EventType;
 import com.platform.chat.engines.domainEvent.events.PollClosedEvent;
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.enums.PollType;
-import com.platform.chat.features.governorElection.service.ElectionService;
+import com.platform.chat.features.mayorElection.service.ElectionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,17 +43,14 @@ class PollClosedEventIntegrationTest {
     private ChatUserRepository chatUserRepository;
     @Autowired
     private PollClosedEventCaptor eventCaptor;
-    @Autowired
-    private LocationRepository locationRepository;
-    @Autowired
-    private LocationUserRepository locationUserRepository;
-
     private Long initiatorId;
 
     @BeforeEach
     void setUp() {
         eventCaptor.clear();
-        clearGovernor(1L);
+        List<ChatUser> mayors = chatUserRepository.findByDistrictIdAndCivicRole(1L, CivicRole.MAYOR);
+        mayors.forEach(mayor -> mayor.setCivicRole(CivicRole.CITIZEN));
+        chatUserRepository.saveAll(mayors);
         ChatUser user = new ChatUser();
         long unique = System.nanoTime();
         user.setUserId(90_000L + unique % 1_000_000L);
@@ -66,14 +59,13 @@ class PollClosedEventIntegrationTest {
         user.setDistrictId(1L);
         user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(50L);
-        user.setGameStatus("HOMELESS");
         initiatorId = chatUserRepository.save(user).getId();
     }
 
     @Test
     @DisplayName("Scenario: closeElection публикует PollClosedEvent через диспетчер (по PollType)")
     void closeElection_publishesPollClosedEvent_viaDispatcher() {
-        // 1. Initiate governor election - PollType GOVERNOR_ELECTION
+        // 1. Initiate mayor election - PollType ELECTION
         Poll poll = electionService.initiateElection(1L, initiatorId);
         Long pollId = poll.getId();
 
@@ -95,14 +87,8 @@ class PollClosedEventIntegrationTest {
 
         // 6. Poll is closed - result processing ran
         assertThat(electionService.getStatus(pollId).getStatus().name()).isEqualTo("CLOSED");
-    }
-
-    /** Убирает действующего губернатора района, чтобы гейт «нет губернатора» не блокировал повторный прогон теста. */
-    private void clearGovernor(Long districtId) {
-        locationRepository.findByDistrictIdAndCode(districtId, SystemLocationCode.CITY_HALL)
-                .ifPresent(cityHall ->
-                        locationUserRepository.findByLocationIdAndSystemRole(cityHall.getId(), SystemRoleType.GOVERNOR)
-                                .ifPresent(locationUserRepository::delete));
+        assertThat(chatUserRepository.findById(initiatorId).orElseThrow().getCivicRole())
+                .isEqualTo(CivicRole.MAYOR);
     }
 
     @TestConfiguration

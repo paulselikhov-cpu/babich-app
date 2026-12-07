@@ -3,7 +3,7 @@ package com.platform.chat.domain.location.entity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.enums.LocationUserRole;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
+import com.platform.chat.domain.location.enums.LocationType;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -22,8 +22,8 @@ import java.time.LocalDateTime;
  * - ChatUser.role = ADMIN → администратор всей платформы
  * - LocationUser.role = OWNER → хозяин только этой локации
  *
- * В системных локациях запись появляется только у штата: держатель должности
- * ({@code systemRole} не null) — это и есть «member» такой локации.
+ * Системные локации используют гражданскую роль персонажа, поэтому локальная
+ * роль участника для них не задаётся.
  */
 @Data
 @Entity
@@ -65,7 +65,7 @@ public class LocationUser {
      * Это локальная роль — только для этой локации.
      */
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column
     private LocationUserRole role = LocationUserRole.MEMBER;
 
     /**
@@ -78,20 +78,6 @@ public class LocationUser {
     private Boolean isRegistered = false;
 
     /**
-     * Должность персонажа в системной локации. null = обычный участник.
-     * Перенос из упразднённой таблицы location_posts (LocationPost).
-     */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "system_role", length = 50)
-    private SystemRoleType systemRole;
-
-    /**
-     * Когда персонаж был назначен на должность (переезд из LocationPost.appointedAt).
-     */
-    @Column(name = "appointed_at")
-    private LocalDateTime appointedAt;
-
-    /**
      * Когда персонаж вступил в локацию.
      */
     @Column(name = "joined_at")
@@ -100,5 +86,17 @@ public class LocationUser {
     @PrePersist
     public void prePersist() {
         this.joinedAt = LocalDateTime.now();
+        clearSystemLocationRole();
+    }
+
+    @PreUpdate
+    public void preUpdate() {
+        clearSystemLocationRole();
+    }
+
+    private void clearSystemLocationRole() {
+        if (location != null && location.getType() == LocationType.SYSTEM) {
+            role = null;
+        }
     }
 }

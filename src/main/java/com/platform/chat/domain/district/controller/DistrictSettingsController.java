@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 
 /**
- * Админская панель настроек района (выборы губернатора, обжалование).
+ * Админская панель настроек района (выборы мэра, обжалование).
  * Доступ только для персонажей с ролью ADMIN или MODERATOR.
  */
 @RestController

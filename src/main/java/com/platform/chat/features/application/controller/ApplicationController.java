@@ -47,12 +47,6 @@ public class ApplicationController {
         return ResponseEntity.ok(submissionService.submitPassport(character));
     }
 
-    @PostMapping("/register-work-licence")
-    public ResponseEntity<ApplicationSummary> registerWorkLicence(Principal principal) {
-        ChatUser character = requireCharacter(principal);
-        return ResponseEntity.ok(submissionService.submitWorkLicence(character));
-    }
-
     /** TODO ДЛЯ СОТРУДНИКА Мэрии, а не для системной роли. Одобрить заявку (только для сотрудника мэрии — ADMIN/MODERATOR). */
     @PostMapping("/{id}/approve")
     public ResponseEntity<ApplicationSummary> approveApplication(

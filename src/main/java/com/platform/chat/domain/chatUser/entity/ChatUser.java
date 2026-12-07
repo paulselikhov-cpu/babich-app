@@ -54,9 +54,6 @@ public class ChatUser {
     @Column(name = "passport_id")
     private String passportId;
 
-    @Column(name = "work_licence_id")
-    private String workLicenceId;
-
     /**
      * Район к которому привязан персонаж.
      * Один User = максимум один персонаж в одном районе.
@@ -76,7 +73,7 @@ public class ChatUser {
      */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private CivicRole civicRole = CivicRole.UNEMPLOYED;
+    private CivicRole civicRole = CivicRole.CITIZEN;
 
     /**
      * Рейтинг персонажа.
@@ -147,14 +144,6 @@ public class ChatUser {
      */
     @Column(name = "energy_last_updated")
     private LocalDateTime energyLastUpdated;
-
-    /**
-     * Игровой статус персонажа.
-     * HOMELESS = бомж (начальный статус, нет своей локации).
-     * RESIDENT = житель (есть хотя бы одна своя локация).
-     */
-    @Column(name = "game_status", nullable = false, length = 20) ///TODO - вырезать
-    private String gameStatus = "HOMELESS";
 
     /**
      * Профессия персонажа.

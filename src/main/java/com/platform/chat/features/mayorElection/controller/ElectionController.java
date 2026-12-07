@@ -1,5 +1,5 @@
-package com.platform.chat.features.governorElection.controller;
-import com.platform.chat.features.governorElection.service.ElectionService;
+package com.platform.chat.features.mayorElection.controller;
+import com.platform.chat.features.mayorElection.service.ElectionService;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.PersonLevel;
@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * REST-контроллер выборов губернатора.
+ * REST-контроллер выборов мэра.
  * Принимает запросы от клиента (Angular), делегирует в ElectionService.
  */
 @RestController
@@ -53,7 +53,7 @@ public class ElectionController {
             Poll poll = electionService.initiateElection(districtId, user.getId());
             return ResponseEntity.ok(poll);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            // Гейт-условие сценария №2: нет губернатора / нет параллельных выборов
+            // Гейт-условие сценария №2: нет мэра / нет параллельных выборов
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
@@ -99,7 +99,7 @@ public class ElectionController {
     /**
      * Шаг 4: Закрыть выборы и обработать результат (вручную).
      *
-     * <p>Только ADMIN: закрытие подводит итог и назначает губернатора
+     * <p>Только ADMIN: закрытие подводит итог и назначает мэра
      * ({@code PollResultDispatcher}), поэтому кнопку «досрочно завершить»
      * не должен дёргать любой игрок. Таймерная ветка (истёк {@code endsAt})
      * идёт мимо контроллера — через чек {@code ElectionClose}, и в проверке

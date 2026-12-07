@@ -117,8 +117,7 @@ public class LocationService {
 
     /**
      * Получить локации пользователя с его ролью в каждой.
-     * Для системной локации membership = штат (держатель должности),
-     * поэтому она попадает в «мои локации» только если персонаж в ней что-то занимает.
+     * Системные локации не используют membership для назначения прав.
      * Сами публичные системные локации фронт берёт из /api/districts (не зависят от членства).
      */
     public List<LocationResponse> getMyLocations(Long characterId) {
@@ -128,7 +127,7 @@ public class LocationService {
         return memberships.stream()
                 .map(member -> LocationResponse.from(
                         member.getLocation(),
-                        member.getRole()
+                        member.getLocation().getType() == LocationType.SYSTEM ? null : member.getRole()
                 ))
                 .collect(java.util.stream.Collectors.toList());
     }
@@ -187,11 +186,7 @@ public class LocationService {
     private LocationResponse resolveForView(Location location, Long characterId) {
         // системная локация — доступ всем жителям без членства
         if (location.getType() == LocationType.SYSTEM) {
-            Optional<LocationUser> membership = locationUserRepository
-                    .findByLocationIdAndCharacterId(location.getId(), characterId);
-            return membership
-                    .map(member -> LocationResponse.from(location, member.getRole()))
-                    .orElseGet(() -> LocationResponse.fromEntity(location));
+            return LocationResponse.fromEntity(location);
         }
 
         // публичная локация — доступ всем

@@ -1,4 +1,4 @@
-package com.platform.chat.features.governorElection.service;
+package com.platform.chat.features.mayorElection.service;
 
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.service.PollService;
@@ -28,8 +28,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * ElectionService — оркестратор выборов губернатора.
- * Собирает шаги сценария "Выборы губернатора" в один вызов, понятный клиенту.
+ * ElectionService — оркестратор выборов мэра.
+ * Собирает шаги сценария «Выборы мэра» в один вызов, понятный клиенту.
  * Не содержит бизнес-логики — делегирует в PollService.
  * После закрытия голосования результат обрабатывает PollResultDispatcher
  * (выбирает реализацию по PollType) и публикует ElectionClosedEvent —
@@ -50,7 +50,7 @@ public class ElectionService {
 
     /**
      * Шаг 1: Инициировать выборы.
-     * Персонаж initiatorCharacterId начинает выборы губернатора в районе.
+     * Персонаж initiatorCharacterId начинает выборы мэра в районе.
      * Он автоматически становится первым кандидатом (слот 1).
      * Остальные 4 слота пустые — ждут кандидатов.
      *
@@ -60,7 +60,7 @@ public class ElectionService {
     @Transactional
     public Poll initiateElection(Long districtId, Long initiatorCharacterId) {
         log.info("===== Election initiated: districtId={}, initiator={} =====", districtId, initiatorCharacterId);
-        Poll poll = pollService.createGovernorElection(districtId, initiatorCharacterId);
+        Poll poll = pollService.createMayorElection(districtId, initiatorCharacterId);
         eventPublisher.publish(new ElectionStartedEvent(districtId, poll.getId(), initiatorCharacterId));
         return poll;
     }
@@ -105,7 +105,7 @@ public class ElectionService {
         // Опубликовать доменное событие — подписчики (уведомления/WS) реагируют сами
         publishElectionClosed(closed);
 
-        log.info("===== Election closed and governor appointed: pollId={} =====", pollId);
+        log.info("===== Election closed and mayor appointed: pollId={} =====", pollId);
         return closed;
     }
 

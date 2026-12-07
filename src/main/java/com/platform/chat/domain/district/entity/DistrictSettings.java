@@ -11,7 +11,7 @@ import lombok.Data;
  * если админ ещё ничего не менял, поля содержат значения по умолчанию,
  * которые проставляются при создании строки.
  * </p>
- * <p>Группы: election_* — выборы губернатора, recall_* — обжалование/переизбрание
+ * <p>Группы: election_* — выборы мэра, recall_* — обжалование/переизбрание
  * (запланировано). Recall-поля уже доступны админке, начнут использоваться
  * бэкендом, когда появится PollType.RECALL.</p>
  */
@@ -29,7 +29,7 @@ public class DistrictSettings {
     @JoinColumn(name = "district_id", nullable = false, unique = true)
     private District district;
 
-    // === Выборы губернатора ===
+    // === Выборы мэра ===
     @Column(name = "election_duration_hours", nullable = false)
     private int electionDurationHours = 24;
 
@@ -42,7 +42,7 @@ public class DistrictSettings {
     @Column(name = "election_max_candidates", nullable = false)
     private int electionMaxCandidates = 5;
 
-    // === Обжалование губернатора / переизбрание (запланировано) ===
+    // === Обжалование мэра / переизбрание (запланировано) ===
     @Column(name = "recall_duration_hours", nullable = false)
     private int recallDurationHours = 24;
 

@@ -2,14 +2,12 @@ package com.platform.chat.features.shop.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.location.entity.Location;
-import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
-import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.engines.domainEvent.events.CharacterUpdatedEvent;
@@ -52,7 +50,6 @@ import java.util.TreeMap;
 @RequiredArgsConstructor
 public class ShopService {
     private final LocationRepository locationRepository;
-    private final LocationUserRepository locationUserRepository;
     private final ChatUserRepository chatUserRepository;
     private final EnergyService energyService;
     private final CatalogItemRepository catalogItemRepository;
@@ -264,12 +261,8 @@ public class ShopService {
         if (!shop.getDistrict().getId().equals(character.getDistrictId())) {
             throw new AccessDeniedException("Недостаточно прав для пополнения склада");
         }
-        LocationUser member = locationUserRepository
-                .findByLocationIdAndCharacterId(shop.getId(), character.getId())
-                .orElse(null);
-        if (member == null || (member.getSystemRole() != SystemRoleType.GENERAL_MARKET_DIRECTOR
-                && member.getSystemRole() != SystemRoleType.GENERAL_MARKET_EMPLOYEE)) {
-            throw new AccessDeniedException("Пополнять склад могут только директор и сотрудники магазина");
+        if (character.getCivicRole() != CivicRole.BUSINESSMAN) {
+            throw new AccessDeniedException("Пополнять склад может только бизнесмен");
         }
     }
 

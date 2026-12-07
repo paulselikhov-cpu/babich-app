@@ -4,11 +4,10 @@
                 "chat.engines.scheduledCheck",
                 "chat.engines.domainEvent",
                 "chat.domain.chatUser",
-                "chat.domain.location",
                 "chat.domain.district",
         },
         type = ApplicationModule.Type.OPEN
 )
-package com.platform.chat.features.governorElection;
+package com.platform.chat.features.mayorElection;
 
 import org.springframework.modulith.ApplicationModule;

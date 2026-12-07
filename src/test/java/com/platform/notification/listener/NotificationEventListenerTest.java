@@ -104,7 +104,7 @@ class NotificationEventListenerTest {
         verify(messagingTemplate).convertAndSendToUser(
                 eq("user1"), eq("/queue/notifications"), responseCaptor.capture());
         NotificationResponse response = responseCaptor.getValue();
-        assertThat(response.title()).isEqualTo("Выборы губернатора завершены");
+        assertThat(response.title()).isEqualTo("Выборы мэра завершены");
         assertThat(response.notificationType()).isEqualTo("ELECTION_RESULT");
         assertThat(response.relatedEntityId()).isEqualTo(pollId);
     }
@@ -195,8 +195,8 @@ class NotificationEventListenerTest {
         Notification n = new Notification();
         n.setId(1L);
         n.setRecipientCharacterId(recipientId);
-        n.setTitle("Выборы губернатора завершены");
-        n.setBody("Губернатором избран Иван Иванов. Результаты доступны на площади Ленина.");
+        n.setTitle("Выборы мэра завершены");
+        n.setBody("Мэром избран Иван Иванов. Результаты доступны на площади Ленина.");
         n.setNotificationType("ELECTION_RESULT");
         n.setRelatedEntityId(pollId);
         n.setCreatedAt(Instant.now());

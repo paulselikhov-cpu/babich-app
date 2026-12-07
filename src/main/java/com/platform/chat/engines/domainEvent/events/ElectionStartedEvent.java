@@ -11,7 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Событие старта выборов губернатора.
+ * Событие старта выборов мэра.
  * Публикуется ElectionService после инициации голосования.
  * Подписчик (NotificationEventListener) уведомляет жителей района
  * о начале выборов и шлёт WS-пуш.

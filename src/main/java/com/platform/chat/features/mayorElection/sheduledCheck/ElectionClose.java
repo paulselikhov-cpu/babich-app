@@ -1,9 +1,9 @@
-package com.platform.chat.features.governorElection.sheduledCheck;
+package com.platform.chat.features.mayorElection.sheduledCheck;
 
 import com.platform.chat.engines.poll.PollCheckType;
 import com.platform.chat.engines.scheduledCheck.entity.ScheduledCheck;
 import com.platform.chat.engines.scheduledCheck.models.ScheduledCheckHandler;
-import com.platform.chat.features.governorElection.service.ElectionService;
+import com.platform.chat.features.mayorElection.service.ElectionService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

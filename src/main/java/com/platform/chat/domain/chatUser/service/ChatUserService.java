@@ -6,6 +6,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.dto.CreateChatUserRequest;
 import com.platform.chat.domain.chatUser.dto.CharacterUpdateRequest;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.wallet.entity.Wallet;
@@ -142,11 +143,16 @@ public class ChatUserService {
         return chatUserRepository.findByDistrictId(districtId);
     }
 
+    public Optional<ChatUser> findMayorByDistrictId(Long districtId) {
+        return chatUserRepository.findFirstByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR);
+    }
+
     /** Сменить роль персонажа (админская панель). Свою роль можно менять,
      *  но нельзя снять последнего администратора района. */
     @Transactional
     public ChatUser updateRole(Long characterId, ChatRole role) {
-        return updateCharacterSettings(characterId, new CharacterUpdateRequest(role, null, null, null, null, null, null));
+        return updateCharacterSettings(characterId,
+                new CharacterUpdateRequest(role, null, null, null, null, null, null));
     }
 
     /**
@@ -174,8 +180,13 @@ public class ChatUserService {
         if (request.profession() != null) {
             character.setProfession(request.profession());
         }
-        if (request.gameStatus() != null) {
-            character.setGameStatus(request.gameStatus());
+        if (request.civicRole() != null && request.civicRole() != character.getCivicRole()) {
+            if (request.civicRole() == CivicRole.MAYOR
+                    && chatUserRepository.existsByDistrictIdAndCivicRoleAndIdNot(
+                    character.getDistrictId(), CivicRole.MAYOR, characterId)) {
+                throw new IllegalStateException("В районе уже есть мэр");
+            }
+            character.setCivicRole(request.civicRole());
         }
         if (request.coinBalance() != null) {
             character.getWallet().setBalance(request.coinBalance());
@@ -202,18 +213,17 @@ public class ChatUserService {
     /** Является ли персонаж администратором или модератором (глобальная роль ChatUser.role). */
     public boolean isStaff(String username) {
         return chatUserRepository.findByUsername(username)
-                .map(u -> u.getRole() == ChatRole.ADMIN || u.getRole() == ChatRole.MODERATOR)
+                .map(u -> u.getRole() == ChatRole.ADMIN
+                        || u.getRole() == ChatRole.MODERATOR
+                        || u.getCivicRole() == CivicRole.MAYOR)
                 .orElse(false);
     }
-
-    /** Статус персонажа после выдачи паспорта (полноправный житель района). */
-    private static final String GAME_STATUS_RESIDENT = "RESIDENT";
 
     /**
      * Выдать персонажу паспорт — одобрение заявки REGISTER_PASSPORT.
      * Единственная точка простановки {@code passportId} и перевода персонажа
-     * в статус жителя: модуль заявок вызывает её вместо прямого обращения
-     * в {@code ChatUserRepository}.
+     * модуль заявок вызывает её вместо прямого обращения в
+     * {@code ChatUserRepository}.
      *
      * @return сохранённый персонаж
      */
@@ -222,23 +232,7 @@ public class ChatUserService {
         ChatUser character = chatUserRepository.findById(characterId)
                 .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + characterId));
         character.setPassportId(passportId);
-        character.setGameStatus(GAME_STATUS_RESIDENT);
         log.info("Паспорт выдан: characterId={}, passportId={}", characterId, passportId);
-        return chatUserRepository.save(character);
-    }
-
-    /**
-     * Выдать персонажу разрешение на работу — одобрение заявки REGISTER_WORK_LICENCE.
-     *
-     * @return сохранённый персонаж
-     */
-    @Transactional
-    public ChatUser issueWorkLicence(Long characterId, String workLicenceId) {
-        ChatUser character = chatUserRepository.findById(characterId)
-                .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + characterId));
-        character.setWorkLicenceId(workLicenceId);
-        log.info("Разрешение на работу выдано: characterId={}, workLicenceId={}",
-                characterId, workLicenceId);
         return chatUserRepository.save(character);
     }
 
@@ -287,7 +281,6 @@ public class ChatUserService {
         chatUser.setWallet(Wallet.userWallet());
         chatUser.setXpUser(0L);
         chatUser.setEnergy(100);
-        chatUser.setGameStatus("HOMELESS");
         chatUser.setProfession(Profession.DVORNIK);
         chatUser.setLastSeen(LocalDateTime.now());
         chatUser.setEnergyLastUpdated(LocalDateTime.now());

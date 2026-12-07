@@ -104,7 +104,6 @@ class RewardServiceAuditIntegrationTest {
         user.setDistrictId(1L);
         user.setWallet(Wallet.userWallet(START_BALANCE));
         user.setXpUser(START_XP);
-        user.setGameStatus("HOMELESS");
         ChatUser saved = chatUserRepository.save(user);
         characterId = saved.getId();
     }

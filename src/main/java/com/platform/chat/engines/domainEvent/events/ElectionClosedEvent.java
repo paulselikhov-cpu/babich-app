@@ -11,7 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Событие закрытия выборов губернатора.
+ * Событие закрытия выборов мэра.
  * Публикуется ElectionService после обработки результата.
  * Подписчик (NotificationEventListener) сохраняет уведомления
  * жителям района и шлёт WS-пуш.

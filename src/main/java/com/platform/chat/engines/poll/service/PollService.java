@@ -17,9 +17,8 @@ import com.platform.chat.engines.scheduledCheck.service.ScheduledCheckService;
 
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
-import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.repository.LocationRepository;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.dto.DistrictSettingsDto;
 import com.platform.chat.domain.district.repository.DistrictRepository;
@@ -52,7 +51,6 @@ public class PollService {
     private final PollVoteRepository voteRepository;
     private final DistrictRepository districtRepository;
     private final LocationRepository locationRepository;
-    private final LocationUserRepository locationUserRepository;
     private final ChatUserRepository chatUserRepository;
     private final ScheduledCheckService scheduledCheckService;
     private final DistrictSettingsService districtSettingsService;
@@ -60,25 +58,19 @@ public class PollService {
     // ===== Создание голосования =====
 
     /**
-     * Создать выборы губернатора (Governor Election) для района.
+     * Создать выборы мэра для района.
      * Статус: PENDING. Начинается немедленно, заканчивается через 24 часа.
      */
     @Transactional
-    public Poll createGovernorElection(Long districtId, Long initiatorCharacterId) {
+    public Poll createMayorElection(Long districtId, Long initiatorCharacterId) {
         // Проверить, что район существует
         districtRepository.findById(districtId)
                 .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
 
-        // Гейт-условие (сценарий №2): выборы доступны только если в районе нет
-        // действующего губернатора (LocationUser с systemRole = GOVERNOR в мэрии).
-        boolean hasGovernor = locationRepository
-                .findByDistrictIdAndCode(districtId, SystemLocationCode.CITY_HALL)
-                .map(cityHall -> locationUserRepository
-                        .findByLocationIdAndSystemRole(cityHall.getId(), SystemRoleType.GOVERNOR)
-                        .isPresent())
-                .orElse(false);
-        if (hasGovernor) {
-            throw new IllegalStateException("В районе уже есть губернатор, выборы недоступны");
+        boolean hasMayor = !chatUserRepository
+                .findByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR).isEmpty();
+        if (hasMayor) {
+            throw new IllegalStateException("В районе уже есть мэр, выборы недоступны");
         }
 
         // Не запускаем параллельные выборы в одном районе.
@@ -87,7 +79,7 @@ public class PollService {
                 .anyMatch(p -> p.getPollType() == PollType.ELECTION
                         && (p.getStatus() == PollStatus.ACTIVE || p.getStatus() == PollStatus.PENDING));
         if (hasActiveElection) {
-            throw new IllegalStateException("В районе уже идут выборы губернатора");
+            throw new IllegalStateException("В районе уже идут выборы мэра");
         }
 
         Location leninSquare = locationRepository

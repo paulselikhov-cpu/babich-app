@@ -1,13 +1,8 @@
-package com.platform.chat.features.governorElection.handler;
+package com.platform.chat.features.mayorElection.handler;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.location.entity.LocationUser;
-import com.platform.chat.domain.location.enums.LocationUserRole;
-import com.platform.chat.domain.location.enums.SystemLocationCode;
-import com.platform.chat.domain.location.repository.LocationUserRepository;
-import com.platform.chat.domain.location.repository.LocationRepository;
 
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.entity.PollCandidate;
@@ -24,17 +19,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 /**
- * Обработчик результатов выборов губернатора.
+ * Обработчик результатов выборов мэра.
  * <p>
  * Подсчитывает голоса по кандидатам и назначает победителя на единоличную
- * должность (GOVERNOR) в мэрии района. Зарегистрирован как
+ * civicRole MAYOR победителю. Зарегистрирован как
  * {@link PollResultHandler} для
  * {@link PollType#ELECTION} — {@link PollResultDispatcher} находит его по типу
  * голосования, {@code ElectionService} больше не знает про конкретного
@@ -49,8 +42,6 @@ public class ElectionResult implements PollResultHandler {
     private final PollRepository pollRepository;
     private final PollCandidateRepository pollCandidateRepository;
     private final PollVoteRepository pollVoteRepository;
-    private final LocationRepository locationRepository;
-    private final LocationUserRepository locationUserRepository;
     private final ChatUserRepository chatUserRepository;
 
     @Override
@@ -82,31 +73,12 @@ public class ElectionResult implements PollResultHandler {
             String scopeType = poll.getScopeType().name();
             Long scopeId = poll.getScopeId();
 
-            Optional<ChatUser> winnerCharacter = chatUserRepository.findById(winner.getCharacterId());
-
-            // Выборы губернатора назначают победителя ТОЛЬКО на должность GOVERNOR в мэрии района.
-            if (winnerCharacter.isPresent() && "DISTRICT".equals(scopeType)) {
-                ChatUser newMayor = winnerCharacter.get();
-                ChatUser finalNewMayor = newMayor;
-                locationRepository
-                        .findByDistrictIdAndCode(scopeId, SystemLocationCode.CITY_HALL)
-                        .ifPresent(cityHall -> {
-                            // 1. снять действующего губернатора (в системной локации membership == должность)
-                            locationUserRepository
-                                    .findByLocationIdAndSystemRole(cityHall.getId(), SystemRoleType.GOVERNOR)
-                                    .ifPresent(locationUserRepository::delete);
-                            // 2. назначить нового мэра: GOVERNOR + MODERATOR
-                            LocationUser member = locationUserRepository
-                                    .findByLocationIdAndCharacterId(cityHall.getId(), finalNewMayor.getId())
-                                    .orElseGet(LocationUser::new);
-                            member.setLocation(cityHall);
-                            member.setCharacter(finalNewMayor);
-                            member.setSystemRole(SystemRoleType.GOVERNOR);
-                            member.setAppointedAt(LocalDateTime.now());
-                            member.setRole(LocationUserRole.MODERATOR);
-                            if (member.getIsRegistered() == null) member.setIsRegistered(true);
-                            locationUserRepository.save(member);
-                        });
+            ChatUser newMayor = chatUserRepository.findById(winner.getCharacterId()).orElse(null);
+            if (newMayor != null && "DISTRICT".equals(scopeType)
+                    && scopeId.equals(newMayor.getDistrictId())) {
+                chatUserRepository.findByDistrictIdAndCivicRole(scopeId, CivicRole.MAYOR)
+                        .forEach(mayor -> mayor.setCivicRole(CivicRole.CITIZEN));
+                newMayor.setCivicRole(CivicRole.MAYOR);
             }
         }
 

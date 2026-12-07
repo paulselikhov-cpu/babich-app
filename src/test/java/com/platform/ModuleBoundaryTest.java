@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  *       String}-константы javac инлайнит: импорт вида
  *       {@code chat.features.…ElectionClose} не оставляет ссылки в байткоде,
  *       и Modulith такую зависимость не видит (так проходил цикл
- *       {@code engines.poll / features.governorElection}).</li>
+ *       {@code engines.poll / features.mayorElection}).</li>
  * </ol>
  *
  * <p>Правило слоёв: {@code domain} не знает про {@code engines} и

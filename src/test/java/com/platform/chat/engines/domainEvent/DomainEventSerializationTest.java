@@ -47,7 +47,7 @@ class DomainEventSerializationTest {
      */
     private static List<DomainEvent> allEvents() {
         return List.of(
-                new ApplicationResolvedEvent(1L, 2L, 3L, "REGISTER_WORK_LICENCE", "APPROVED"),
+                new ApplicationResolvedEvent(1L, 2L, 3L, "REGISTER_PASSPORT", "APPROVED"),
                 new CharacterUpdatedEvent(2L),
                 new CoinsChangedEvent(2L, 100L, CoinUpdateReason.WORK_SHIFT, 7L),
                 new XpChangedEvent(2L, 5L, CoinUpdateReason.WORK_SHIFT, null),

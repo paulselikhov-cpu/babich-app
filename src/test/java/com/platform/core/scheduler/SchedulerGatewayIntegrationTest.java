@@ -5,18 +5,14 @@ import com.platform.chat.engines.scheduledCheck.repository.ScheduledCheckReposit
 import com.platform.chat.engines.scheduledCheck.enums.ScheduledCheckStatus;
 import com.platform.chat.engines.scheduledCheck.service.SchedulerGateway;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.wallet.entity.Wallet;
-import com.platform.chat.domain.chatUser.enums.SystemRoleType;
-import com.platform.chat.domain.location.enums.SystemLocationCode;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.location.repository.LocationUserRepository;
-import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.engines.notification.entity.Notification;
 import com.platform.chat.engines.notification.repository.NotificationRepository;
 import com.platform.chat.engines.poll.entity.Poll;
-import com.platform.chat.features.governorElection.sheduledCheck.ElectionClose;
-import com.platform.chat.features.governorElection.service.ElectionService;
+import com.platform.chat.features.mayorElection.sheduledCheck.ElectionClose;
+import com.platform.chat.features.mayorElection.service.ElectionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,14 +39,13 @@ class SchedulerGatewayIntegrationTest {
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private ScheduledCheckRepository scheduledCheckRepository;
     @Autowired private SchedulerGateway schedulerGateway;
-    @Autowired private LocationRepository locationRepository;
-    @Autowired private LocationUserRepository locationUserRepository;
-
     private Long characterId;
 
     @BeforeEach
     void setUp() {
-        clearGovernor(1L);
+        List<ChatUser> mayors = chatUserRepository.findByDistrictIdAndCivicRole(1L, CivicRole.MAYOR);
+        mayors.forEach(mayor -> mayor.setCivicRole(CivicRole.CITIZEN));
+        chatUserRepository.saveAll(mayors);
         long unique = System.nanoTime();
         Long userId = 90_000L + unique % 1_000_000L;
         String uniqueName = "SchedGatewayTest_" + unique;
@@ -62,7 +57,6 @@ class SchedulerGatewayIntegrationTest {
         user.setDistrictId(1L);
         user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(50L);
-        user.setGameStatus("HOMELESS");
         characterId = chatUserRepository.save(user).getId();
     }
 
@@ -121,7 +115,7 @@ class SchedulerGatewayIntegrationTest {
             assertThat(n.getRecipientCharacterId()).isEqualTo(characterId);
             assertThat(n.getNotificationType()).isEqualTo("ELECTION_RESULT");
             assertThat(n.getRelatedEntityId()).isEqualTo(pollId);
-            assertThat(n.getTitle()).contains("Выборы губернатора");
+            assertThat(n.getTitle()).contains("Выборы мэра");
         });
 
         // 5. Проверка закрыта — повторно не срабатывает
@@ -132,11 +126,4 @@ class SchedulerGatewayIntegrationTest {
         assertThat(electionService.getStatus(pollId).getStatus().name()).isEqualTo("CLOSED");
     }
 
-    /** Убирает действующего губернатора района, чтобы гейт «нет губернатора» не блокировал повторный прогон теста. */
-    private void clearGovernor(Long districtId) {
-        locationRepository.findByDistrictIdAndCode(districtId, SystemLocationCode.CITY_HALL)
-                .ifPresent(cityHall ->
-                        locationUserRepository.findByLocationIdAndSystemRole(cityHall.getId(), SystemRoleType.GOVERNOR)
-                                .ifPresent(locationUserRepository::delete));
-    }
 }

@@ -117,7 +117,6 @@ class ApplicationResolvedIntegrationTest {
         user.setDistrictId(1L);
         user.setWallet(Wallet.userWallet(START_BALANCE));
         user.setXpUser(50L);
-        user.setGameStatus("HOMELESS");
         ChatUser saved = chatUserRepository.save(user);
         characterId = saved.getId();
         externalUserId = userId;
@@ -127,9 +126,9 @@ class ApplicationResolvedIntegrationTest {
     @DisplayName("ApplicationResolvedEvent сериализуется в границы event_publication.serialized_event (varchar(255))")
     void serializedApplicationResolvedEventFitsVarchar255() throws JsonProcessingException {
         ObjectMapper mapper = new ObjectMapper();
-        // самый «длинный» тип — REGISTER_WORK_LICENCE, плюс строка статуса APPROVED
+        // Проверяем сериализацию события по заявке с наиболее длинным оставшимся типом.
         ApplicationResolvedEvent event = new ApplicationResolvedEvent(
-                1L, 2L, 3L, ApplicationType.REGISTER_WORK_LICENCE.name(), "APPROVED");
+                1L, 2L, 3L, ApplicationType.BUY_FIRST_LOCATION.name(), "APPROVED");
         int length = mapper.writeValueAsString(event).length();
         assertThat(length).isLessThanOrEqualTo(255);
     }
@@ -147,10 +146,9 @@ class ApplicationResolvedIntegrationTest {
         assertThat(approved.getResultMessage()).contains("Паспорт выдан");
         assertThat(approved.getProcessedAt()).isNotNull();
 
-        // 2. Эффект применён стратегией: паспорт выдан, персонаж стал жителем
+        // 2. Эффект применён стратегией: паспорт выдан персонажу
         ChatUser updated = chatUserRepository.findById(characterId).orElseThrow();
         assertThat(updated.getPassportId()).isNotBlank();
-        assertThat(updated.getGameStatus()).isEqualTo("RESIDENT");
 
         // 3. ApplicationResolvedEvent → NotificationEventListener → уведомление заявителю
         List<Notification> notifications = awaitNotifications();

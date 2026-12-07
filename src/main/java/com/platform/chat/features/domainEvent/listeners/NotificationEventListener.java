@@ -39,7 +39,7 @@ public class NotificationEventListener {
     private final SimpMessagingTemplate messagingTemplate;
 
     /**
-     * Старт выборов губернатора — уведомить всех жителей района.
+     * Старт выборов мэра — уведомить всех жителей района.
      * Срабатывает по ElectionStartedEvent после коммита транзакции инициации
      * (аналогично {@link #onElectionClosed}).
      */
@@ -58,10 +58,10 @@ public class NotificationEventListener {
                         .orElse(null);
         Long pollId = event.getPollId();
 
-        String title = "Выборы губернатора начались";
+        String title = "Выборы мэра начались";
         String body = (initiatorName != null
-                ? "Выборы губернатора начались! Кандидатуру выдвинул " + initiatorName + ". "
-                : "Выборы губернатора начались! ")
+                ? "Выборы мэра начались! Кандидатуру выдвинул " + initiatorName + ". "
+                : "Выборы мэра начались! ")
                 + "Придите на Площадь Ленина, чтобы проголосовать или выдвинуть свою кандидатуру.";
 
         // Ссылка «Перейти к выборам» на фронте строится из этих данных:
@@ -93,9 +93,9 @@ public class NotificationEventListener {
     }
 
     /**
-     * Закрытие выборов губернатора — уведомить всех жителей района.
+     * Закрытие выборов мэра — уведомить всех жителей района.
      * AFTER_COMMIT: срабатывает после успешного коммита транзакции, в которой
-     * ElectionService закрыл голосование и назначил губернатора.
+     * ElectionService закрыл голосование и назначил мэра.
      *
      * WS-пуш идёт в /user/{username}/queue/notifications — principal у нас
      * username (JwtChannelInterceptor), а не characterId. Все остальные
@@ -120,8 +120,8 @@ public class NotificationEventListener {
             return;
         }
 
-        String title = "Выборы губернатора завершены";
-        String body = "Губернатором избран " + event.getWinnerName() + ". Результаты доступны на площади Ленина.";
+        String title = "Выборы мэра завершены";
+        String body = "Мэром избран " + event.getWinnerName() + ". Результаты доступны на площади Ленина.";
         Long pollId = event.getPollId();
 
         for (ChatUser resident : residents) {
@@ -170,7 +170,6 @@ public class NotificationEventListener {
         String typePhrase = switch (appType) {
             case "BUY_FIRST_LOCATION" -> "на покупку первого жилья";
             case "REGISTER_PASSPORT" -> "на получение паспорта";
-            case "REGISTER_WORK_LICENCE" -> "на получение рабочей лицензии";
             default -> "№" + event.getApplicationId();
         };
         String title = switch (statusText) {

@@ -5,7 +5,7 @@ package com.platform.chat.engines.poll;
  *
  * <p>Константы принадлежат <b>движку голосований</b>, а не фиче выборов:
  * запись в реестр {@code ScheduledCheck} создаёт {@code PollService} (движок),
- * а обработчик ({@code ElectionClose} в {@code chat.features.governorElection})
+ * а обработчик ({@code ElectionClose} в {@code chat.features.mayorElection})
  * только подписывается на этот тип. Так зависимость идёт строго
  * {@code feature → engine} и не образуется направленного цикла
  * «движок ↔ фича».</p>

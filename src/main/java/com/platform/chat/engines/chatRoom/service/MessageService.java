@@ -13,7 +13,10 @@ import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.room.entity.RoomReadStatus;
+import com.platform.chat.domain.chatUser.enums.ChatRole;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.location.enums.LocationUserRole;
+import com.platform.chat.domain.location.enums.LocationType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -163,16 +166,18 @@ public class MessageService {
                 message.getCharacter().getId().equals(character.getId());
 
         if (!isAuthor) {
-            var member = message.getRoom().getLocation() != null
+            var location = message.getRoom().getLocation();
+            var member = location != null && location.getType() != LocationType.SYSTEM
                     ? locationUserRepository.findByLocationIdAndCharacterId(
-                    message.getRoom().getLocation().getId(),
+                    location.getId(),
                     character.getId()
             ).orElse(null)
                     : null;
 
-            boolean isModerator = member != null &&
-                    (member.getRole() == LocationUserRole.OWNER ||
-                            member.getRole() == LocationUserRole.MODERATOR);
+            boolean isModerator = location != null && location.getType() == LocationType.SYSTEM
+                    ? character.getRole() == ChatRole.ADMIN || character.getCivicRole() == CivicRole.MAYOR
+                    : member != null && (member.getRole() == LocationUserRole.OWNER
+                            || member.getRole() == LocationUserRole.MODERATOR);
 
             if (!isModerator) {
                 throw new RuntimeException("Нет прав для удаления сообщения");

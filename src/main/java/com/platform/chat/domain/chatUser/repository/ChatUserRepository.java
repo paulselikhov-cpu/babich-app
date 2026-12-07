@@ -2,6 +2,7 @@ package com.platform.chat.domain.chatUser.repository;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -56,6 +57,12 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
 
     // все персонажи района
     List<ChatUser> findByDistrictId(Long districtId);
+
+    List<ChatUser> findByDistrictIdAndCivicRole(Long districtId, CivicRole civicRole);
+
+    Optional<ChatUser> findFirstByDistrictIdAndCivicRole(Long districtId, CivicRole civicRole);
+
+    boolean existsByDistrictIdAndCivicRoleAndIdNot(Long districtId, CivicRole civicRole, Long id);
 
     // количество живых персонажей в районе (были онлайн последние 2 суток)
     long countByDistrictIdAndLastSeenAfter(Long districtId, LocalDateTime since);

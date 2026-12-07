@@ -137,7 +137,6 @@ class ChatRoomIntegrationTest {
         user.setDistrictId(district.getId());
         user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(0L);
-        user.setGameStatus("HOMELESS");
         return chatUserRepository.save(user);
     }
 

@@ -2,7 +2,7 @@ package com.platform.chat.domain.district.dto;
 
 /**
  * DTO настроек района для админской панели (GET/PUT /api/districts/{id}/settings).
- * Покрывает обе группы: выборы губернатора и обжалование/переизбрание.
+ * Покрывает обе группы: выборы мэра и обжалование/переизбрание.
  */
 public record DistrictSettingsDto(
         int electionDurationHours,

@@ -4,6 +4,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.chatUser.dto.CharacterUpdateRequest;
 import com.platform.chat.domain.chatUser.dto.CreateChatUserRequest;
+import com.platform.chat.domain.chatUser.dto.DistrictMayorView;
 import com.platform.chat.domain.chatUser.dto.RoleUpdateRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -80,6 +81,14 @@ public class ChatUserController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         return ResponseEntity.ok(chatUserService.listByDistrict(districtId));
+    }
+
+    @GetMapping("/district/{districtId}/mayor")
+    public ResponseEntity<DistrictMayorView> getDistrictMayor(@PathVariable Long districtId) {
+        return chatUserService.findMayorByDistrictId(districtId)
+                .map(mayor -> ResponseEntity.ok(
+                        new DistrictMayorView(mayor.getId(), mayor.getCharacterName())))
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /**

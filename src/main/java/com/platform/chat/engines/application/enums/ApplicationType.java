@@ -20,14 +20,11 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface("ApplicationType")
 public enum ApplicationType {
 
-    /** Покупка первого жилья: номер лота. */
+    /** TODO ВЫРЕЗАТЬ. Покупка первого жилья: номер лота. */
     BUY_FIRST_LOCATION("LOC"),
 
     /** Регистрация паспорта: номер паспорта. */
-    REGISTER_PASSPORT("PP"),
-
-    /** Регистрация рабочей лицензии: номер разрешения на работу. */
-    REGISTER_WORK_LICENCE("WRK");
+    REGISTER_PASSPORT("PP");
 
     /**
      * Префикс номера документа, который выдаётся по заявке этого типа.
