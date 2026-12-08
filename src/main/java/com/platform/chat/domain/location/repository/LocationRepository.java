@@ -44,9 +44,8 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     // существует ли такой код в районе — проверка уникальности при создании
     boolean existsByDistrictIdAndCode(Long districtId, String code);
 
-    // все локации конкретного владельца
-    // используется в профиле персонажа — "мои локации"
-    List<Location> findByOwnerId(Long ownerId);
+    // системные локации с назначенным ответственным не входят в профиль "мои локации"
+    List<Location> findByOwnerIdAndTypeNot(Long ownerId, LocationType type);
 
     // найти локацию по invite_code — для вступления по ссылке
     // например /chat/join/abc123xy

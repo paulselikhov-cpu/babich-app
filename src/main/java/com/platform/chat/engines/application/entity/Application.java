@@ -14,7 +14,10 @@ import java.time.LocalDateTime;
  */
 @Data
 @Entity
-@Table(name = "applications")
+@Table(
+        name = "applications",
+        indexes = @Index(name = "idx_applications_district_created_at", columnList = "district_id, created_at")
+)
 public class Application {
 
     @Id
@@ -32,6 +35,9 @@ public class Application {
      */
     @Column(name = "character_id")
     private Long characterId;
+
+    @Column(name = "district_id")
+    private Long districtId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -60,6 +66,15 @@ public class Application {
 
     @Column(name = "processed_at")
     private LocalDateTime processedAt;
+
+    @Column(name = "processed_by_character_id")
+    private Long processedByCharacterId;
+
+    @Column(name = "processed_by_district_id")
+    private Long processedByDistrictId;
+
+    @Column(name = "processed_by_mayor", nullable = false)
+    private boolean processedByMayor;
 
     @PrePersist
     public void prePersist() {

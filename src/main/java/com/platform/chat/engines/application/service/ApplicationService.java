@@ -43,11 +43,21 @@ public class ApplicationService {
     /** Отклонить заявку (только PENDING). Вызывается сотрудником мэрии. */
     @Transactional
     public Application rejectApplication(Long applicationId, String reason) {
+        return rejectApplication(applicationId, reason, null, null, false);
+    }
+
+    @Transactional
+    public Application rejectApplication(Long applicationId, String reason,
+                                          Long resolverCharacterId, Long resolverDistrictId,
+                                          boolean mayorAction) {
         Application application = requirePending(applicationId);
 
         application.setStatus(ApplicationStatus.REJECTED);
         application.setResultMessage(reason);
         application.setProcessedAt(LocalDateTime.now());
+        application.setProcessedByCharacterId(resolverCharacterId);
+        application.setProcessedByDistrictId(resolverDistrictId);
+        application.setProcessedByMayor(mayorAction);
         Application rejected = applicationRepository.save(application);
 
         publishResolved(rejected);
@@ -61,9 +71,21 @@ public class ApplicationService {
      */
     @Transactional
     public Application createPendingApplication(Long userId, Long characterId, ApplicationType type, String payload) {
+        return createPendingApplication(userId, characterId, null, type, payload);
+    }
+
+    @Transactional
+    public Application createPendingApplication(
+            Long userId,
+            Long characterId,
+            Long districtId,
+            ApplicationType type,
+            String payload
+    ) {
         Application application = new Application();
         application.setUserId(userId);
         application.setCharacterId(characterId);
+        application.setDistrictId(districtId);
         application.setType(type);
         application.setPayload(payload);
         // status остаётся PENDING (значение по умолчанию в entity).
@@ -79,11 +101,21 @@ public class ApplicationService {
      */
     @Transactional
     public Application approveApplication(Long applicationId) {
+        return approveApplication(applicationId, null, null, false);
+    }
+
+    @Transactional
+    public Application approveApplication(Long applicationId,
+                                          Long resolverCharacterId, Long resolverDistrictId,
+                                          boolean mayorAction) {
         Application application = requirePending(applicationId);
 
         ApplicationDecision decision = handlerRegistry.get(application.getType())
                 .resolve(application);
         applyDecision(application, decision);
+        application.setProcessedByCharacterId(resolverCharacterId);
+        application.setProcessedByDistrictId(resolverDistrictId);
+        application.setProcessedByMayor(mayorAction);
 
         Application resolved = applicationRepository.save(application);
 

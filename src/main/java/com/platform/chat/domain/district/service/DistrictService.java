@@ -4,12 +4,16 @@ import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
 import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.location.enums.SystemLocationCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Сервис для работы с районами и их системными локациями
@@ -20,6 +24,7 @@ public class DistrictService {
 
     private final DistrictRepository districtRepository;
     private final LocationRepository locationRepository;
+    private final DistrictFacilityRepository facilityRepository;
 
     /**
      * Получить все районы вместе с их системными локациями
@@ -52,7 +57,29 @@ public class DistrictService {
      */
     @Transactional(readOnly = true)
     public List<Location> getSystemLocationsByDistrict(Long districtId) {
-        return locationRepository.findByDistrictIdAndType(districtId, LocationType.SYSTEM);
+        Set<String> visibleCodes = getVisibleFacilityLocationCodes(districtId);
+        return locationRepository.findByDistrictIdAndType(districtId, LocationType.SYSTEM).stream()
+                .filter(location -> !isPurchasableFacility(location.getCode())
+                        || visibleCodes.contains(location.getCode()))
+                .toList();
+    }
+
+    /**
+     * Системные магазин и склад появляются в публичном списке района только после покупки.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> getVisibleFacilityLocationCodes(Long districtId) {
+        return facilityRepository.findAllByDistrictIdAndActiveTrue(districtId).stream()
+                .map(facility -> switch (facility.getFacilityType()) {
+                    case SHOP -> SystemLocationCode.GENERAL_MARKET;
+                    case WAREHOUSE -> SystemLocationCode.WAREHOUSE;
+                })
+                .collect(Collectors.toSet());
+    }
+
+    private boolean isPurchasableFacility(String code) {
+        return SystemLocationCode.GENERAL_MARKET.equals(code)
+                || SystemLocationCode.WAREHOUSE.equals(code);
     }
 
     /**

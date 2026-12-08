@@ -45,6 +45,10 @@ public class ElectionController {
         if (user == null) {
             return ResponseEntity.badRequest().body(Map.of("message", "Персонаж не найден"));
         }
+        if (!districtId.equals(user.getDistrictId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("message", "Выборы доступны только в районе вашего персонажа"));
+        }
         // Гейт 3-го уровня: только персонажи с LV3+ могут инициировать выборы
         if (!personLevelService.hasMinLevel(user, PersonLevel.LEVEL_3)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Требуется 3-й уровень персонажа"));

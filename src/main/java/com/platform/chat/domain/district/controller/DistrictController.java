@@ -34,7 +34,8 @@ public class DistrictController {
     public List<DistrictResponse> getAllDistricts() {
         List<District> districts = districtService.getAllDistricts();
         return districts.stream()
-                .map(DistrictResponse::fromEntity)
+                .map(district -> DistrictResponse.fromEntity(
+                        district, districtService.getVisibleFacilityLocationCodes(district.getId())))
                 .collect(Collectors.toList());
     }
 
@@ -44,7 +45,7 @@ public class DistrictController {
     @GetMapping("/{id}")
     public DistrictResponse getDistrictById(@PathVariable Long id) {
         District district = districtService.getDistrictById(id);
-        return DistrictResponse.fromEntity(district);
+        return DistrictResponse.fromEntity(district, districtService.getVisibleFacilityLocationCodes(id));
     }
 
     /**

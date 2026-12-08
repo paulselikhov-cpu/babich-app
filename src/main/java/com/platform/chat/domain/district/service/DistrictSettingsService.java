@@ -6,6 +6,8 @@ import com.platform.chat.domain.district.entity.DistrictSettings;
 import com.platform.chat.domain.district.repository.DistrictRepository;
 import com.platform.chat.domain.district.repository.DistrictSettingsRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,11 +31,14 @@ public class DistrictSettingsService {
     public DistrictSettings getOrCreate(Long districtId) {
         return settingsRepository.findByDistrictId(districtId)
                 .orElseGet(() -> {
-                    District district = districtRepository.findById(districtId)
+                    District district = districtRepository.findByIdForUpdate(districtId)
                             .orElseThrow(() -> new RuntimeException("Район не найден: " + districtId));
-                    DistrictSettings settings = new DistrictSettings();
-                    settings.setDistrict(district);
-                    return settingsRepository.save(settings);
+                    return settingsRepository.findByDistrictId(districtId)
+                            .orElseGet(() -> {
+                                DistrictSettings settings = new DistrictSettings();
+                                settings.setDistrict(district);
+                                return settingsRepository.save(settings);
+                            });
                 });
     }
 
@@ -47,6 +52,9 @@ public class DistrictSettingsService {
     /** Обновить настройки района из админской панели. */
     @Transactional
     public DistrictSettingsDto updateSettings(Long districtId, DistrictSettingsDto dto) {
+        if (dto == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Настройки района не заданы");
+        }
         DistrictSettings s = getOrCreate(districtId);
         s.setElectionDurationHours(dto.electionDurationHours());
         s.setElectionAliveWindowDays(dto.electionAliveWindowDays());
@@ -55,6 +63,17 @@ public class DistrictSettingsService {
         s.setRecallDurationHours(dto.recallDurationHours());
         s.setRecallAliveWindowDays(dto.recallAliveWindowDays());
         s.setRecallQuorumPercent(dto.recallQuorumPercent());
+        s.setShopPurchaseCost(dto.shopPurchaseCost());
+        s.setShopTaxPercent(dto.shopTaxPercent());
+        s.setShopTaxCooldownHours(dto.shopTaxCooldownHours());
+        s.setWarehousePurchaseCost(dto.warehousePurchaseCost());
+        s.setWarehouseRequiredLevel(dto.warehouseRequiredLevel());
+        s.setWarehouseRestockBatchSize(dto.warehouseRestockBatchSize());
+        s.setWarehouseRestockCostPercent(dto.warehouseRestockCostPercent());
+        s.setBreadRewardQuantity(dto.breadRewardQuantity());
+        s.setBreadRewardXp(dto.breadRewardXp());
+        s.setBreadRewardActivityPercent(dto.breadRewardActivityPercent());
+        s.setBreadCooldownHours(dto.breadCooldownHours());
         return toDto(settingsRepository.save(s));
     }
 
@@ -66,7 +85,18 @@ public class DistrictSettingsService {
                 s.getElectionMaxCandidates(),
                 s.getRecallDurationHours(),
                 s.getRecallAliveWindowDays(),
-                s.getRecallQuorumPercent()
+                s.getRecallQuorumPercent(),
+                s.getShopPurchaseCost(),
+                s.getShopTaxPercent(),
+                s.getShopTaxCooldownHours(),
+                s.getWarehousePurchaseCost(),
+                s.getWarehouseRequiredLevel(),
+                s.getWarehouseRestockBatchSize(),
+                s.getWarehouseRestockCostPercent(),
+                s.getBreadRewardQuantity(),
+                s.getBreadRewardXp(),
+                s.getBreadRewardActivityPercent(),
+                s.getBreadCooldownHours()
         );
     }
 }

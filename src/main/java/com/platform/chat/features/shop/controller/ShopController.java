@@ -9,6 +9,8 @@ import com.platform.chat.features.shop.dto.ShopPurchaseResponse;
 import com.platform.chat.features.shop.dto.ShopRestockRequest;
 import com.platform.chat.features.shop.dto.UseInventoryItemResponse;
 import com.platform.chat.features.shop.dto.UserInventoryItemResponse;
+import com.platform.chat.features.shop.dto.WarehouseRestockQuote;
+import com.platform.chat.features.shop.dto.WarehouseProductResponse;
 import com.platform.chat.features.shop.service.ShopService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -89,6 +91,36 @@ public class ShopController {
     ) {
         assertOwnCharacter(principal, characterId);
         return shopService.restock(locationId, characterId, request);
+    }
+
+    @GetMapping("/{locationId}/warehouse-restock-quote")
+    public WarehouseRestockQuote getWarehouseRestockQuote(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal
+    ) {
+        assertOwnCharacter(principal, characterId);
+        return shopService.getWarehouseRestockQuote(locationId, characterId);
+    }
+
+    @PostMapping("/{locationId}/warehouse-restock")
+    public WarehouseRestockQuote restockFromWarehouse(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal
+    ) {
+        assertOwnCharacter(principal, characterId);
+        return shopService.restockFromWarehouse(locationId, characterId);
+    }
+
+    @GetMapping("/warehouses/{locationId}/catalog")
+    public List<WarehouseProductResponse> getWarehouseCatalog(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal
+    ) {
+        assertOwnCharacter(principal, characterId);
+        return shopService.getWarehouseCatalog(locationId, characterId);
     }
 
     private void assertOwnCharacter(Principal principal, Long characterId) {

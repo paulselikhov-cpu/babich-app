@@ -15,6 +15,8 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
     /** Все заявки, свежие сверху. */
     List<Application> findAllByOrderByCreatedAtDesc();
 
+    List<Application> findAllByDistrictIdOrderByCreatedAtDesc(Long districtId);
+
     /** Есть ли незакрытая заявка ТИПА у конкретного персонажа (адресно). */
     boolean existsByCharacterIdAndTypeAndStatus(Long characterId, ApplicationType type, ApplicationStatus status);
 }

@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface CatalogItemRepository extends JpaRepository<CatalogItem, Long> {
     List<CatalogItem> findAllByOrderByNameAsc();
+
+    java.util.Optional<CatalogItem> findByCode(String code);
 }

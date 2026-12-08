@@ -96,8 +96,8 @@ FROM location_templates WHERE code = 'PRIVATE_HOUSE'
 -- ===================================
 -- Дефолтный район
 -- ===================================
-INSERT INTO districts (code, name, description)
-VALUES ('CENTRAL', 'Центральный район', 'Первый район города с полным набором системных локаций')
+INSERT INTO districts (code, name, description, district_xp, district_level, mayor_activity_percent)
+VALUES ('CENTRAL', 'Центральный район', 'Первый район города с полным набором системных локаций', 0, 1, 100)
     ON CONFLICT (code) DO NOTHING;
 
 -- ===================================
@@ -197,7 +197,7 @@ WITH new_wallet AS (
     RETURNING id
 )
 INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, xp_location, created_at)
-SELECT d.id, w.id, 'WAREHOUSE', 'SYSTEM', 'Склад', 'Доступен только владельцам бизнеса. Здесь можно закупить товары для своего бизнеса.', FALSE, 0, NOW()
+SELECT d.id, w.id, 'WAREHOUSE', 'SYSTEM', 'Склад', 'Склад товаров района. Доступен жителям после покупки мэром.', FALSE, 0, NOW()
 FROM districts d CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'WAREHOUSE');
@@ -376,3 +376,33 @@ CROSS JOIN (VALUES
 JOIN catalog_items item ON item.code = seed.item_code
 WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET'
 ON CONFLICT (location_id, catalog_item_id) DO NOTHING;
+
+-- Начальные шаблоны районной прогрессии и поручений мэра.
+INSERT INTO district_level_templates (level_number, xp_threshold, upgrade_cost, mayor_features) VALUES
+    (1, 0, 0, 'Базовые обязанности мэра и связь с системой'),
+    (2, 800, 500, 'Расширенные поручения и управление развитием района'),
+    (3, 1900, 1500, 'Новые возможности управления районом')
+ON CONFLICT (level_number) DO NOTHING;
+
+INSERT INTO district_task_templates
+    (level_number, code, title, description, mandatory, objective_type, target_count, reward_xp, repeatable)
+VALUES
+    (1, 'REVIEW_TWO_APPLICATIONS', 'Рассмотреть заявления жителей',
+     'Одобрите или отклоните два заявления жителей своего района.', true,
+     'APPLICATIONS_RESOLVED', 2, 500, false),
+    (1, 'REVIEW_APPLICATION_BONUS', 'Поддерживать работу приёмной',
+     'Каждое рассмотренное заявление приносит дополнительный опыт району.', false,
+     'APPLICATIONS_RESOLVED', 1, 100, true),
+    (2, 'REVIEW_FOUR_APPLICATIONS', 'Обеспечить работу районной приёмной',
+     'Рассмотрите четыре заявления жителей своего района.', true,
+     'APPLICATIONS_RESOLVED', 4, 300, false),
+    (2, 'REVIEW_APPLICATION_BONUS', 'Не оставлять заявления без ответа',
+     'Каждое рассмотренное заявление приносит дополнительный опыт району.', false,
+     'APPLICATIONS_RESOLVED', 1, 200, true),
+    (3, 'REVIEW_SIX_APPLICATIONS', 'Укрепить доверие жителей',
+     'Рассмотрите шесть заявлений жителей своего района.', true,
+     'APPLICATIONS_RESOLVED', 6, 400, false),
+    (3, 'REVIEW_APPLICATION_BONUS', 'Сохранять темп развития',
+     'Каждое рассмотренное заявление приносит дополнительный опыт району.', false,
+     'APPLICATIONS_RESOLVED', 1, 150, true)
+ON CONFLICT (level_number, code) DO NOTHING;

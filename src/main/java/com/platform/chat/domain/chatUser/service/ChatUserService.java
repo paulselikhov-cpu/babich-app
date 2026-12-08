@@ -9,6 +9,8 @@ import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +30,8 @@ public class ChatUserService {
     private final ChatUserRepository chatUserRepository;
     private final UserRepository userRepository;
     private final PersonLevelService personLevelService;
+    private final DistrictRepository districtRepository;
+    private final SystemLocationOwnershipService systemLocationOwnershipService;
 
     // получить всех персонажей
     public List<ChatUser> getAllChatUsers() {
@@ -164,6 +168,13 @@ public class ChatUserService {
     public ChatUser updateCharacterSettings(Long characterId, CharacterUpdateRequest request) {
         ChatUser character = chatUserRepository.findById(characterId)
                 .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + characterId));
+        boolean civicRoleChanging = request.civicRole() != null
+                && request.civicRole() != character.getCivicRole();
+        if (civicRoleChanging) {
+            districtRepository.findByIdForUpdate(character.getDistrictId())
+                    .orElseThrow(() -> new IllegalArgumentException(
+                            "Район не найден: " + character.getDistrictId()));
+        }
 
         if (request.role() != null) {
             boolean downgrade = character.getRole() == ChatRole.ADMIN && request.role() != ChatRole.ADMIN;
@@ -181,12 +192,19 @@ public class ChatUserService {
             character.setProfession(request.profession());
         }
         if (request.civicRole() != null && request.civicRole() != character.getCivicRole()) {
+            CivicRole previousCivicRole = character.getCivicRole();
             if (request.civicRole() == CivicRole.MAYOR
                     && chatUserRepository.existsByDistrictIdAndCivicRoleAndIdNot(
                     character.getDistrictId(), CivicRole.MAYOR, characterId)) {
                 throw new IllegalStateException("В районе уже есть мэр");
             }
             character.setCivicRole(request.civicRole());
+            if (previousCivicRole == CivicRole.MAYOR) {
+                systemLocationOwnershipService.clearMayorOwnership(character.getDistrictId(), characterId);
+            }
+            if (request.civicRole() == CivicRole.MAYOR) {
+                systemLocationOwnershipService.assignMayorOwnership(character.getDistrictId(), character);
+            }
         }
         if (request.coinBalance() != null) {
             character.getWallet().setBalance(request.coinBalance());

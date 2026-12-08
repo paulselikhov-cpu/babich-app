@@ -11,9 +11,10 @@ import lombok.Data;
  * если админ ещё ничего не менял, поля содержат значения по умолчанию,
  * которые проставляются при создании строки.
  * </p>
- * <p>Группы: election_* — выборы мэра, recall_* — обжалование/переизбрание
- * (запланировано). Recall-поля уже доступны админке, начнут использоваться
- * бэкендом, когда появится PollType.RECALL.</p>
+ * <p>Группы: election_* — выборы мэра, recall_* — обжалование/переизбрание,
+ * расширение района — покупка объектов, магазинные налоги, складское пополнение
+ * и выдача хлеба. Recall-поля доступны админке, но пока не используются
+ * бэкендом.</p>
  */
 @Data
 @Entity
@@ -51,4 +52,38 @@ public class DistrictSettings {
 
     @Column(name = "recall_quorum_percent", nullable = false)
     private int recallQuorumPercent = 50;
+
+    // === Расширение района ===
+    @Column(name = "shop_purchase_cost", nullable = false)
+    private long shopPurchaseCost = 3000;
+
+    @Column(name = "shop_tax_percent", nullable = false)
+    private int shopTaxPercent = 10;
+
+    @Column(name = "shop_tax_cooldown_hours", nullable = false)
+    private int shopTaxCooldownHours = 24;
+
+    @Column(name = "warehouse_purchase_cost", nullable = false)
+    private long warehousePurchaseCost = 5000;
+
+    @Column(name = "warehouse_required_level", nullable = false)
+    private int warehouseRequiredLevel = 2;
+
+    @Column(name = "warehouse_restock_batch_size", nullable = false)
+    private int warehouseRestockBatchSize = 10;
+
+    @Column(name = "warehouse_restock_cost_percent", nullable = false)
+    private int warehouseRestockCostPercent = 70;
+
+    @Column(name = "bread_reward_quantity", nullable = false)
+    private int breadRewardQuantity = 5;
+
+    @Column(name = "bread_reward_xp", nullable = false)
+    private int breadRewardXp = 3;
+
+    @Column(name = "bread_reward_activity_percent", nullable = false)
+    private int breadRewardActivityPercent = 2;
+
+    @Column(name = "bread_cooldown_hours", nullable = false)
+    private int breadCooldownHours = 24;
 }

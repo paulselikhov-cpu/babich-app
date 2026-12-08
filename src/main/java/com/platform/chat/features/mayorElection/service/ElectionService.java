@@ -7,10 +7,18 @@ import com.platform.chat.engines.poll.entity.PollCandidate;
 import com.platform.chat.engines.poll.entity.PollVote;
 import com.platform.chat.engines.poll.enums.PollStatus;
 import com.platform.chat.engines.poll.enums.PollType;
+import com.platform.chat.engines.poll.enums.ScopeType;
 import com.platform.chat.engines.poll.service.PollResultDispatcher;
 import com.platform.chat.engines.domainEvent.service.DomainEventPublisher;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
+import com.platform.chat.domain.chatUser.entity.ChatUser;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.district.service.DistrictMayorActivityPolicy;
 import com.platform.chat.domain.district.service.DistrictSettingsService;
 
 import com.platform.chat.engines.domainEvent.events.ElectionClosedEvent;
@@ -23,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +56,9 @@ public class ElectionService {
     private final DomainEventPublisher eventPublisher;
     private final ChatUserService chatUserService;
     private final DistrictSettingsService districtSettingsService;
+    private final ChatUserRepository chatUserRepository;
+    private final DistrictRepository districtRepository;
+    private final SystemLocationOwnershipService systemLocationOwnershipService;
 
     /**
      * Шаг 1: Инициировать выборы.
@@ -66,10 +78,47 @@ public class ElectionService {
     }
 
     /**
+     * Снять бездействующего мэра и открыть новые выборы без кандидата-инициатора.
+     * Слот первого кандидата остаётся свободным для жителей района.
+     */
+    @Transactional
+    public void startInactivityElection(Long districtId, Instant expectedExpiry) {
+        District district = districtRepository.findByIdForUpdate(districtId)
+                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
+        Instant lastActivityAt = district.getMayorActivityUpdatedAt();
+        Instant actualExpiry = DistrictMayorActivityPolicy.expiresAt(
+                district.getMayorActivityPercent(), lastActivityAt);
+        if (actualExpiry == null || !actualExpiry.equals(expectedExpiry)
+                || actualExpiry.isAfter(Instant.now())) {
+            return;
+        }
+
+        List<ChatUser> mayors = chatUserRepository.findByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR);
+        if (mayors.isEmpty()) {
+            district.setMayorActivityUpdatedAt(null);
+            district.setMayorActivityPercent(0.0);
+            return;
+        }
+
+        mayors.forEach(mayor -> {
+            systemLocationOwnershipService.clearMayorOwnership(districtId, mayor.getId());
+            mayor.setCivicRole(CivicRole.CITIZEN);
+        });
+        chatUserRepository.saveAll(mayors);
+        district.setMayorActivityUpdatedAt(null);
+        district.setMayorActivityPercent(0.0);
+        districtRepository.save(district);
+
+        Poll poll = pollService.createMayorElection(districtId, null);
+        eventPublisher.publish(new ElectionStartedEvent(districtId, poll.getId(), null));
+    }
+
+    /**
      * Шаг 2: Кандидат занимает свободный слот.
      */
     public PollCandidate joinAsCandidate(Long pollId, Long characterId) {
         log.info("Character joins election: pollId={}, characterId={}", pollId, characterId);
+        requireDistrictElection(pollId);
         return pollService.occupySlot(pollId, characterId);
     }
 
@@ -78,7 +127,16 @@ public class ElectionService {
      */
     public PollVote castVote(Long pollId, Long characterId, Long candidateId) {
         log.info("Character votes: pollId={}, characterId={}, candidateId={}", pollId, characterId, candidateId);
+        requireDistrictElection(pollId);
         return pollService.castVote(pollId, characterId, candidateId);
+    }
+
+    private void requireDistrictElection(Long pollId) {
+        Poll poll = getStatus(pollId);
+        if (poll.getPollType() != PollType.ELECTION
+                || poll.getScopeType() != ScopeType.DISTRICT) {
+            throw new IllegalArgumentException("Голосование не является выборами района");
+        }
     }
 
     /**

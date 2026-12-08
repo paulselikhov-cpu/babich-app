@@ -1,16 +1,47 @@
 package com.platform.chat.domain.district.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+
 /**
  * DTO настроек района для админской панели (GET/PUT /api/districts/{id}/settings).
- * Покрывает обе группы: выборы мэра и обжалование/переизбрание.
  */
 public record DistrictSettingsDto(
+        @Min(1) @Max(720)
         int electionDurationHours,
+        @Min(1) @Max(365)
         int electionAliveWindowDays,
+        @Min(1) @Max(100)
         int electionQuorumPercent,
+        @Min(1) @Max(10)
         int electionMaxCandidates,
+        @Min(1) @Max(720)
         int recallDurationHours,
+        @Min(1) @Max(365)
         int recallAliveWindowDays,
-        int recallQuorumPercent
+        @Min(1) @Max(100)
+        int recallQuorumPercent,
+        @Min(0) @Max(1_000_000_000)
+        long shopPurchaseCost,
+        @Min(0) @Max(100)
+        int shopTaxPercent,
+        @Min(1) @Max(168)
+        int shopTaxCooldownHours,
+        @Min(0) @Max(1_000_000_000)
+        long warehousePurchaseCost,
+        @Min(1) @Max(100)
+        int warehouseRequiredLevel,
+        @Min(1) @Max(1000)
+        int warehouseRestockBatchSize,
+        @Min(1) @Max(100)
+        int warehouseRestockCostPercent,
+        @Min(1) @Max(1000)
+        int breadRewardQuantity,
+        @Min(0) @Max(1000)
+        int breadRewardXp,
+        @Min(0) @Max(100)
+        int breadRewardActivityPercent,
+        @Min(1) @Max(168)
+        int breadCooldownHours
 ) {
 }

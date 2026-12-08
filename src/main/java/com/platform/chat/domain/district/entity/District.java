@@ -5,6 +5,7 @@ import com.platform.chat.domain.location.entity.Location;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.SQLRestriction;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -40,6 +41,27 @@ public class District {
      */
     @Column(unique = true, nullable = false, length = 50)
     private String code;
+
+    @Column(name = "district_xp", nullable = false)
+    private Long districtXp = 0L;
+
+    @Column(name = "district_level", nullable = false)
+    private Integer districtLevel = 1;
+
+    @Column(name = "mayor_activity_updated_at")
+    private Instant mayorActivityUpdatedAt;
+
+    @Column(name = "mayor_activity_percent", nullable = false)
+    private Double mayorActivityPercent = 100.0;
+
+    @Column(name = "mayor_taxes_collected_at")
+    private Instant mayorTaxesCollectedAt;
+
+    @Column(name = "mayor_news_published_at")
+    private Instant mayorNewsPublishedAt;
+
+    @Column(name = "mayor_bread_distributed_at")
+    private Instant mayorBreadDistributedAt;
 
     /**
      * Системные локации района (мэрия, банк, полиция и т.д.).

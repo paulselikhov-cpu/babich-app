@@ -6,6 +6,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import lombok.RequiredArgsConstructor;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -37,7 +38,7 @@ public class DistrictSettingsController {
     @PutMapping("/{districtId}/settings")
     public ResponseEntity<DistrictSettingsDto> updateSettings(
             @PathVariable Long districtId,
-            @RequestBody DistrictSettingsDto dto,
+            @Valid @RequestBody DistrictSettingsDto dto,
             Principal principal) {
         if (isNotAdmin(principal)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();

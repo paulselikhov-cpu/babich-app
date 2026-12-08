@@ -4,6 +4,13 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.district.entity.DistrictFacility;
+import com.platform.chat.domain.district.entity.DistrictFacilityType;
+import com.platform.chat.domain.district.entity.DistrictSettings;
+import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
+import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.district.service.DistrictSettingsService;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
@@ -23,6 +30,9 @@ import com.platform.chat.features.shop.dto.ShopPurchaseLineRequest;
 import com.platform.chat.features.shop.dto.ShopPurchaseRequest;
 import com.platform.chat.features.shop.dto.ShopPurchaseResponse;
 import com.platform.chat.features.shop.dto.ShopRestockRequest;
+import com.platform.chat.features.shop.dto.WarehouseRestockLine;
+import com.platform.chat.features.shop.dto.WarehouseRestockQuote;
+import com.platform.chat.features.shop.dto.WarehouseProductResponse;
 import com.platform.chat.features.shop.dto.UseInventoryItemResponse;
 import com.platform.chat.features.shop.dto.UserInventoryItemResponse;
 import com.platform.chat.features.shop.entity.CatalogItem;
@@ -45,6 +55,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.Objects;
 
 @Service
 @RequiredArgsConstructor
@@ -58,6 +69,9 @@ public class ShopService {
     private final WalletRepository walletRepository;
     private final CoinService coinService;
     private final DomainEventPublisher eventPublisher;
+    private final DistrictFacilityRepository facilityRepository;
+    private final DistrictRepository districtRepository;
+    private final DistrictSettingsService districtSettingsService;
 
     @Transactional(readOnly = true)
     public List<CatalogItemResponse> getCatalog() {
@@ -207,7 +221,10 @@ public class ShopService {
     public ShopItemResponse restock(Long locationId, Long characterId, ShopRestockRequest request) {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
-        requireRestockPermission(shop, character);
+        if (character.getRole() != ChatRole.ADMIN) {
+            throw new AccessDeniedException(
+                    "Ручное изменение остатков магазина доступно только администраторам");
+        }
 
         CatalogItem catalogItem = catalogItemRepository.findById(request.catalogItemId())
                 .orElseThrow(() -> new IllegalArgumentException("Товар каталога не найден"));
@@ -225,6 +242,119 @@ public class ShopService {
         return toShopItemResponse(locationItemRepository.save(item));
     }
 
+    @Transactional
+    public WarehouseRestockQuote getWarehouseRestockQuote(Long locationId, Long characterId) {
+        Location shop = requireMarketLocation(locationId);
+        ChatUser character = requireCharacter(characterId);
+        requireSameDistrict(shop, character);
+        requireShopFacility(shop.getDistrict().getId());
+        requireShopManager(shop, character);
+        DistrictSettings settings = districtSettingsService.getOrCreate(shop.getDistrict().getId());
+        boolean warehousePurchased = facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
+                shop.getDistrict().getId(), DistrictFacilityType.WAREHOUSE);
+        List<LocationItem> items = locationItemRepository.findByLocationIdOrderById(locationId);
+        List<WarehouseRestockLine> lines = calculateRestockLines(items, settings);
+        return new WarehouseRestockQuote(
+                warehousePurchased,
+                settings.getWarehouseRestockBatchSize(),
+                settings.getWarehouseRestockCostPercent(),
+                lines.stream().mapToLong(WarehouseRestockLine::totalCost).reduce(0L, Math::addExact),
+                shop.getWallet().getBalance(),
+                lines
+        );
+    }
+
+    @Transactional
+    public List<WarehouseProductResponse> getWarehouseCatalog(Long warehouseLocationId, Long characterId) {
+        Location warehouse = locationRepository.findById(warehouseLocationId)
+                .orElseThrow(() -> new IllegalArgumentException("Локация не найдена"));
+        if (warehouse.getType() != LocationType.SYSTEM
+                || !SystemLocationCode.WAREHOUSE.equals(warehouse.getCode())) {
+            throw new IllegalArgumentException("Указанная локация не является складом");
+        }
+        ChatUser character = requireCharacter(characterId);
+        requireSameDistrict(warehouse, character);
+        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
+                warehouse.getDistrict().getId(), DistrictFacilityType.WAREHOUSE)) {
+            throw new AccessDeniedException("Склад района ещё не куплен");
+        }
+
+        Location shop = locationRepository
+                .findByDistrictIdAndCode(warehouse.getDistrict().getId(), SystemLocationCode.GENERAL_MARKET)
+                .orElseThrow(() -> new IllegalStateException("В районе не найден магазин"));
+        Map<Long, Long> retailPrices = new HashMap<>();
+        locationItemRepository.findByLocationIdOrderById(shop.getId())
+                .forEach(item -> retailPrices.put(item.getCatalogItem().getId(), item.getPrice()));
+        DistrictSettings settings = districtSettingsService.getOrCreate(warehouse.getDistrict().getId());
+
+        return catalogItemRepository.findAllByOrderByNameAsc().stream()
+                .map(item -> {
+                    Long retailPrice = retailPrices.get(item.getId());
+                    if (retailPrice == null) {
+                        throw new IllegalStateException(
+                                "Для товара «" + item.getName() + "» не настроена цена продажи");
+                    }
+                    return new WarehouseProductResponse(
+                            item.getId(),
+                            item.getCode(),
+                            item.getName(),
+                            item.getType().name().toLowerCase(Locale.ROOT),
+                            item.getImage(),
+                            calculateUnitCost(retailPrice, settings.getWarehouseRestockCostPercent()),
+                            true
+                    );
+                })
+                .toList();
+    }
+
+    @Transactional
+    public WarehouseRestockQuote restockFromWarehouse(Long locationId, Long characterId) {
+        Location shop = requireMarketLocation(locationId);
+        District district = districtRepository.findByIdForUpdate(shop.getDistrict().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Район не найден"));
+        ChatUser character = requireCharacter(characterId);
+        requireSameDistrict(shop, character);
+        facilityRepository.findByDistrictIdAndFacilityTypeForUpdate(
+                        district.getId(), DistrictFacilityType.SHOP)
+                .filter(DistrictFacility::isActive)
+                .orElseThrow(() -> new IllegalStateException("Мэр еще не купил магазин!"));
+        requireShopManager(shop, character);
+        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
+                district.getId(), DistrictFacilityType.WAREHOUSE)) {
+            throw new IllegalStateException("Мэр еще не купил склад!");
+        }
+
+        DistrictSettings settings = districtSettingsService.getOrCreate(district.getId());
+        List<LocationItem> items = locationItemRepository.findAllByLocationIdOrderById(locationId);
+        List<WarehouseRestockLine> lines = calculateRestockLines(items, settings);
+        long totalCost = lines.stream()
+                .mapToLong(WarehouseRestockLine::totalCost)
+                .reduce(0L, Math::addExact);
+        Wallet shopWallet = walletRepository.findByIdForUpdate(shop.getWallet().getId())
+                .orElseThrow(() -> new IllegalStateException("Кошелёк магазина не найден"));
+        if (shopWallet.getBalance() < totalCost) {
+            throw new IllegalStateException(
+                    "В кассе магазина недостаточно монет: требуется " + totalCost
+                            + ", доступно " + shopWallet.getBalance());
+        }
+
+        shopWallet.setBalance(Math.subtractExact(shopWallet.getBalance(), totalCost));
+        walletRepository.save(shopWallet);
+        for (LocationItem item : items) {
+            item.setStock(addExact(item.getStock(), settings.getWarehouseRestockBatchSize()));
+        }
+        locationItemRepository.saveAll(items);
+
+        return new WarehouseRestockQuote(
+                true,
+                settings.getWarehouseRestockBatchSize(),
+                settings.getWarehouseRestockCostPercent(),
+                totalCost,
+                shopWallet.getBalance(),
+                lines
+        );
+    }
+
     private Map<Long, Long> consolidate(List<ShopPurchaseLineRequest> requestedItems) {
         Map<Long, Long> quantities = new TreeMap<>();
         for (ShopPurchaseLineRequest line : requestedItems) {
@@ -240,6 +370,10 @@ public class ShopService {
                 || !SystemLocationCode.GENERAL_MARKET.equals(location.getCode())) {
             throw new IllegalArgumentException("Указанная локация не является системным магазином");
         }
+        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
+                location.getDistrict().getId(), DistrictFacilityType.SHOP)) {
+            throw new AccessDeniedException("Магазин района ещё не куплен");
+        }
         return location;
     }
 
@@ -254,16 +388,44 @@ public class ShopService {
         }
     }
 
-    private void requireRestockPermission(Location shop, ChatUser character) {
-        if (character.getRole() == ChatRole.ADMIN) {
-            return;
+    private void requireShopFacility(Long districtId) {
+        facilityRepository.findByDistrictIdAndFacilityTypeAndActiveTrue(districtId, DistrictFacilityType.SHOP)
+                .orElseThrow(() -> new AccessDeniedException("Магазин района ещё не куплен"));
+    }
+
+    private void requireShopManager(Location shop, ChatUser character) {
+        boolean currentMayor = character.getCivicRole() == CivicRole.MAYOR;
+        boolean owner = shop.getOwner() != null
+                && Objects.equals(shop.getOwner().getId(), character.getId());
+        if (!shop.getDistrict().getId().equals(character.getDistrictId())
+                || !(currentMayor || owner)) {
+            throw new AccessDeniedException("Управлять магазином может только мэр или владелец");
         }
-        if (!shop.getDistrict().getId().equals(character.getDistrictId())) {
-            throw new AccessDeniedException("Недостаточно прав для пополнения склада");
+    }
+
+    private List<WarehouseRestockLine> calculateRestockLines(
+            List<LocationItem> items,
+            DistrictSettings settings
+    ) {
+        if (items.isEmpty()) {
+            throw new IllegalStateException("В магазине нет каталожных товаров для пополнения");
         }
-        if (character.getCivicRole() != CivicRole.BUSINESSMAN) {
-            throw new AccessDeniedException("Пополнять склад может только бизнесмен");
-        }
+        return items.stream().map(item -> {
+            long unitCost = calculateUnitCost(item.getPrice(), settings.getWarehouseRestockCostPercent());
+            long lineCost = multiplyExact(unitCost, settings.getWarehouseRestockBatchSize());
+            return new WarehouseRestockLine(
+                    item.getCatalogItem().getId(),
+                    item.getCatalogItem().getName(),
+                    settings.getWarehouseRestockBatchSize(),
+                    unitCost,
+                    lineCost
+            );
+        }).toList();
+    }
+
+    private long calculateUnitCost(long retailPrice, int costPercent) {
+        long grossCost = multiplyExact(retailPrice, costPercent);
+        return grossCost / 100 + (grossCost % 100 == 0 ? 0 : 1);
     }
 
     private ShopItemResponse toShopItemResponse(LocationItem item) {

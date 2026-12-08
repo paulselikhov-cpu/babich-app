@@ -18,6 +18,7 @@ import com.platform.chat.engines.scheduledCheck.service.ScheduledCheckService;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.dto.DistrictSettingsDto;
@@ -66,6 +67,9 @@ public class PollService {
         // Проверить, что район существует
         districtRepository.findById(districtId)
                 .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
+        if (initiatorCharacterId != null) {
+            requireCharacterInDistrict(initiatorCharacterId, districtId);
+        }
 
         boolean hasMayor = !chatUserRepository
                 .findByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR).isEmpty();
@@ -126,15 +130,18 @@ public class PollService {
         log.info("Scheduled check registered for poll close: pollId={}, dueAt={}",
                 poll.getId(), poll.getEndsAt());
 
-        // Создать инициатора первым кандидатом (слот 1)
-        PollCandidate first = new PollCandidate();
-        first.setPollId(poll.getId());
-        first.setCharacterId(initiatorCharacterId);
-        first.setSlotNumber(1);
-        candidateRepository.save(first);
+        int firstOpenSlot = 1;
+        if (initiatorCharacterId != null) {
+            PollCandidate first = new PollCandidate();
+            first.setPollId(poll.getId());
+            first.setCharacterId(initiatorCharacterId);
+            first.setSlotNumber(1);
+            candidateRepository.save(first);
+            firstOpenSlot = 2;
+        }
 
-        // Создать пустые слоты со 2-го по maxCandidates
-        for (int i = 2; i <= maxCandidates; i++) {
+        // Автоматические выборы начинаются без кандидата; все слоты доступны жителям.
+        for (int i = firstOpenSlot; i <= maxCandidates; i++) {
             PollCandidate slot = new PollCandidate();
             slot.setPollId(poll.getId());
             slot.setCharacterId(null);
@@ -158,6 +165,7 @@ public class PollService {
         if (poll.getStatus() != PollStatus.ACTIVE) {
             throw new IllegalStateException("Голосование не активно");
         }
+        requireElectionCharacterInDistrict(poll, characterId);
         if (!poll.isHasCandidates()) {
             throw new IllegalStateException("В этом голосовании нет кандидатов");
         }
@@ -195,6 +203,7 @@ public class PollService {
         if (poll.getStatus() != PollStatus.ACTIVE) {
             throw new IllegalStateException("Голосование не активно");
         }
+        requireElectionCharacterInDistrict(poll, characterId);
 
         // Проверить кандидата
         PollCandidate candidate = candidateRepository.findById(candidateId)
@@ -286,5 +295,19 @@ public class PollService {
 
     public int totalVoteCount(Long pollId) {
         return voteRepository.sumVoteWeightByPollId(pollId);
+    }
+
+    private void requireCharacterInDistrict(Long characterId, Long districtId) {
+        ChatUser character = chatUserRepository.findById(characterId)
+                .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден: " + characterId));
+        if (!districtId.equals(character.getDistrictId())) {
+            throw new IllegalArgumentException("Персонаж не состоит в районе этого голосования");
+        }
+    }
+
+    private void requireElectionCharacterInDistrict(Poll poll, Long characterId) {
+        if (poll.getPollType() == PollType.ELECTION && poll.getScopeType() == ScopeType.DISTRICT) {
+            requireCharacterInDistrict(characterId, poll.getScopeId());
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.district.entity.DistrictFacilityType;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -9,6 +10,7 @@ import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.entity.LocationUser;
@@ -53,6 +55,7 @@ public class LocationService {
     private final RoomContentCleaner roomContentCleaner;
     private final ChatUserRepository chatUserRepository;
     private final DistrictRepository districtRepository;
+    private final DistrictFacilityRepository districtFacilityRepository;
     private final LocationPaymentPort locationPaymentPort;
     private final WalletRepository walletRepository;
 
@@ -169,6 +172,7 @@ public class LocationService {
                 .findByDistrictIdAndCode(character.getDistrictId(), code)
                 .orElseThrow(() -> new LocationNotFoundException(code));
 
+        requirePurchasedSystemFacility(location);
         return resolveForView(location, characterId);
     }
 
@@ -176,7 +180,26 @@ public class LocationService {
     public LocationResponse getLocationForView(Long locationId, Long characterId) {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
+        requirePurchasedSystemFacility(location);
         return resolveForView(location, characterId);
+    }
+
+    private void requirePurchasedSystemFacility(Location location) {
+        if (location.getType() != LocationType.SYSTEM) {
+            return;
+        }
+        DistrictFacilityType facilityType;
+        if (SystemLocationCode.GENERAL_MARKET.equals(location.getCode())) {
+            facilityType = DistrictFacilityType.SHOP;
+        } else if (SystemLocationCode.WAREHOUSE.equals(location.getCode())) {
+            facilityType = DistrictFacilityType.WAREHOUSE;
+        } else {
+            return;
+        }
+        if (!districtFacilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
+                location.getDistrict().getId(), facilityType)) {
+            throw new LocationNotFoundException(location.getCode());
+        }
     }
 
     /**
@@ -212,7 +235,7 @@ public class LocationService {
      * Показываем в профиле — "мои созданные локации".
      */
     public List<Location> getOwnedLocations(Long ownerId) {
-        return locationRepository.findByOwnerId(ownerId);
+        return locationRepository.findByOwnerIdAndTypeNot(ownerId, LocationType.SYSTEM);
     }
 
     /**

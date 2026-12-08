@@ -45,7 +45,7 @@ public class ApplicationSubmissionService {
             throw rejected(ApplicationMessageKey.APPLICATION_ALREADY_PENDING);
         }
         Application application = applicationService.createPendingApplication(
-                character.getUserId(), character.getId(), type, null);
+                character.getUserId(), character.getId(), character.getDistrictId(), type, null);
         return ApplicationSummary.from(application);
     }
 

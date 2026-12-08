@@ -58,6 +58,12 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
     // все персонажи района
     List<ChatUser> findByDistrictId(Long districtId);
 
+    List<ChatUser> findTop20ByDistrictIdAndCivicRoleNotAndCharacterNameStartingWithIgnoreCaseOrderByCharacterNameAsc(
+            Long districtId,
+            CivicRole civicRole,
+            String characterNamePrefix
+    );
+
     List<ChatUser> findByDistrictIdAndCivicRole(Long districtId, CivicRole civicRole);
 
     Optional<ChatUser> findFirstByDistrictIdAndCivicRole(Long districtId, CivicRole civicRole);

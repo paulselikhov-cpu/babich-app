@@ -1,15 +1,17 @@
 package com.platform.chat.features.application.controller;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
+import com.platform.chat.domain.chatUser.enums.ChatRole;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 
 import com.platform.chat.engines.application.dto.ApplicationSummary;
 import com.platform.chat.engines.application.service.ApplicationQueryService;
-import com.platform.chat.engines.application.service.ApplicationService;
 
 import com.platform.chat.features.application.dto.ApplicationView;
 import com.platform.chat.features.application.dto.ApplicationViewAssembler;
 import com.platform.chat.features.application.service.ApplicationSubmissionService;
+import com.platform.chat.features.application.service.ApplicationModerationService;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -25,8 +27,7 @@ import java.util.List;
  * ({@code ApplicationSubmissionService}, ядро процесса), а наружу отдаются DTO,
  * не JPA-entity.
  *
- * <p>Список всех заявок (/all) — для модерации «Гражданские заявки»: пока без
- * гейта роли (отдаётся любому авторизованному; реальная модерация — далее).</p>
+ * <p>Список заявок доступен мэру своего района и сотрудникам платформы.</p>
  */
 @RestController
 @RequestMapping("/api/applications")
@@ -36,7 +37,7 @@ public class ApplicationController {
     private static final String DEFAULT_REJECT_REASON = "Отклонено по решению сотрудника мэрии";
 
     private final ApplicationSubmissionService submissionService;
-    private final ApplicationService applicationService;
+    private final ApplicationModerationService moderationService;
     private final ApplicationQueryService queryService;
     private final ApplicationViewAssembler viewAssembler;
     private final ChatUserService chatUserService;
@@ -47,23 +48,23 @@ public class ApplicationController {
         return ResponseEntity.ok(submissionService.submitPassport(character));
     }
 
-    /** TODO ДЛЯ СОТРУДНИКА Мэрии, а не для системной роли. Одобрить заявку (только для сотрудника мэрии — ADMIN/MODERATOR). */
+    /** Одобрить заявку сотрудником мэрии, модератором или администратором. */
     @PostMapping("/{id}/approve")
     public ResponseEntity<ApplicationSummary> approveApplication(
             @PathVariable Long id,
             Principal principal) {
-        requireStaff(principal);
-        return ResponseEntity.ok(ApplicationSummary.from(applicationService.approveApplication(id)));
+        ChatUser resolver = requireStaff(principal);
+        return ResponseEntity.ok(ApplicationSummary.from(moderationService.approve(id, resolver)));
     }
 
-    /** Отклонить заявку (только для сотрудника мэрии — ADMIN/MODERATOR). */
+    /** Отклонить заявку мэру своего района или сотруднику платформы. */
     @PostMapping("/{id}/reject")
     public ResponseEntity<ApplicationSummary> rejectApplication(
             @PathVariable Long id,
             @RequestParam(defaultValue = DEFAULT_REJECT_REASON) String reason,
             Principal principal) {
-        requireStaff(principal);
-        return ResponseEntity.ok(ApplicationSummary.from(applicationService.rejectApplication(id, reason)));
+        ChatUser resolver = requireStaff(principal);
+        return ResponseEntity.ok(ApplicationSummary.from(moderationService.reject(id, reason, resolver)));
     }
 
     @GetMapping("/my")
@@ -73,12 +74,20 @@ public class ApplicationController {
     }
 
     /**
-     * Все гражданские заявки с именами заявителей (свежие сверху) —
-     * для модератора/сотрудника мэрии в «Гражданских заявках».
+     * Мэр видит заявки своего района; ADMIN/MODERATOR — заявки всех районов.
      */
     @GetMapping("/all")
-    public ResponseEntity<List<ApplicationView>> getAllApplications() {
-        return ResponseEntity.ok(viewAssembler.assemble(queryService.getAllApplications()));
+    public ResponseEntity<List<ApplicationView>> getAllApplications(Principal principal) {
+        ChatUser actor = requireCharacter(principal);
+        List<ApplicationSummary> applications;
+        if (actor.getRole() == ChatRole.ADMIN || actor.getRole() == ChatRole.MODERATOR) {
+            applications = queryService.getAllApplications();
+        } else if (actor.getCivicRole() == CivicRole.MAYOR) {
+            applications = moderationService.getApplicationsByDistrictId(actor.getDistrictId());
+        } else {
+            throw new AccessDeniedException("Доступно только мэру района и сотрудникам платформы");
+        }
+        return ResponseEntity.ok(viewAssembler.assemble(applications));
     }
 
     /**
@@ -93,13 +102,15 @@ public class ApplicationController {
     }
 
     /**
-     * Модерация доступна только сотруднику мэрии (ADMIN/MODERATOR).
+     * Модерация доступна мэру своего района и сотрудникам платформы.
      * AccessDeniedException → 403 (см. GlobalExceptionHandler), фронт по 403
      * показывает «нет доступа».
      */
-    private void requireStaff(Principal principal) {
+    private ChatUser requireStaff(Principal principal) {
+        ChatUser actor = requireCharacter(principal);
         if (!chatUserService.isStaff(principal.getName())) {
             throw new AccessDeniedException("Нет прав сотрудника мэрии");
         }
+        return actor;
     }
 }

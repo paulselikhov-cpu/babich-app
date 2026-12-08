@@ -31,4 +31,11 @@ public class ApplicationQueryService {
                 .map(ApplicationSummary::from)
                 .toList();
     }
+
+    /** Заявки района, свежие сверху; districtId хранится как идентификаторный снимок. */
+    public List<ApplicationSummary> getAllApplicationsByDistrictId(Long districtId) {
+        return applicationRepository.findAllByDistrictIdOrderByCreatedAtDesc(districtId).stream()
+                .map(ApplicationSummary::from)
+                .toList();
+    }
 }
