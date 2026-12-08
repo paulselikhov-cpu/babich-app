@@ -5,10 +5,7 @@ import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.entity.DistrictFacility;
-import com.platform.chat.domain.district.entity.DistrictFacilityType;
 import com.platform.chat.domain.district.entity.DistrictSettings;
-import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
 import com.platform.chat.domain.district.repository.DistrictRepository;
 import com.platform.chat.domain.district.service.DistrictSettingsService;
 import com.platform.chat.domain.location.entity.Location;
@@ -69,7 +66,6 @@ public class ShopService {
     private final WalletRepository walletRepository;
     private final CoinService coinService;
     private final DomainEventPublisher eventPublisher;
-    private final DistrictFacilityRepository facilityRepository;
     private final DistrictRepository districtRepository;
     private final DistrictSettingsService districtSettingsService;
 
@@ -247,15 +243,16 @@ public class ShopService {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
         requireSameDistrict(shop, character);
-        requireShopFacility(shop.getDistrict().getId());
         requireShopManager(shop, character);
         DistrictSettings settings = districtSettingsService.getOrCreate(shop.getDistrict().getId());
-        boolean warehousePurchased = facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                shop.getDistrict().getId(), DistrictFacilityType.WAREHOUSE);
+        boolean warehouseOpen = locationRepository
+                .findByDistrictIdAndCode(shop.getDistrict().getId(), SystemLocationCode.WAREHOUSE)
+                .map(Location::isOpen)
+                .orElse(false);
         List<LocationItem> items = locationItemRepository.findByLocationIdOrderById(locationId);
         List<WarehouseRestockLine> lines = calculateRestockLines(items, settings);
         return new WarehouseRestockQuote(
-                warehousePurchased,
+                warehouseOpen,
                 settings.getWarehouseRestockBatchSize(),
                 settings.getWarehouseRestockCostPercent(),
                 lines.stream().mapToLong(WarehouseRestockLine::totalCost).reduce(0L, Math::addExact),
@@ -274,9 +271,8 @@ public class ShopService {
         }
         ChatUser character = requireCharacter(characterId);
         requireSameDistrict(warehouse, character);
-        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                warehouse.getDistrict().getId(), DistrictFacilityType.WAREHOUSE)) {
-            throw new AccessDeniedException("Склад района ещё не куплен");
+        if (!warehouse.isOpen()) {
+            throw new AccessDeniedException("Склад района ещё не открыт");
         }
 
         Location shop = locationRepository
@@ -314,15 +310,11 @@ public class ShopService {
                 .orElseThrow(() -> new IllegalArgumentException("Район не найден"));
         ChatUser character = requireCharacter(characterId);
         requireSameDistrict(shop, character);
-        facilityRepository.findByDistrictIdAndFacilityTypeForUpdate(
-                        district.getId(), DistrictFacilityType.SHOP)
-                .filter(DistrictFacility::isActive)
-                .orElseThrow(() -> new IllegalStateException("Мэр еще не купил магазин!"));
         requireShopManager(shop, character);
-        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                district.getId(), DistrictFacilityType.WAREHOUSE)) {
-            throw new IllegalStateException("Мэр еще не купил склад!");
-        }
+        locationRepository
+                .findByDistrictIdAndCode(district.getId(), SystemLocationCode.WAREHOUSE)
+                .filter(Location::isOpen)
+                .orElseThrow(() -> new IllegalStateException("Мэр еще не открыл склад"));
 
         DistrictSettings settings = districtSettingsService.getOrCreate(district.getId());
         List<LocationItem> items = locationItemRepository.findAllByLocationIdOrderById(locationId);
@@ -370,9 +362,8 @@ public class ShopService {
                 || !SystemLocationCode.GENERAL_MARKET.equals(location.getCode())) {
             throw new IllegalArgumentException("Указанная локация не является системным магазином");
         }
-        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                location.getDistrict().getId(), DistrictFacilityType.SHOP)) {
-            throw new AccessDeniedException("Магазин района ещё не куплен");
+        if (!location.isOpen()) {
+            throw new AccessDeniedException("Магазин района ещё не открыт");
         }
         return location;
     }
@@ -386,11 +377,6 @@ public class ShopService {
         if (!shop.getDistrict().getId().equals(character.getDistrictId())) {
             throw new AccessDeniedException("Магазин находится в другом районе");
         }
-    }
-
-    private void requireShopFacility(Long districtId) {
-        facilityRepository.findByDistrictIdAndFacilityTypeAndActiveTrue(districtId, DistrictFacilityType.SHOP)
-                .orElseThrow(() -> new AccessDeniedException("Магазин района ещё не куплен"));
     }
 
     private void requireShopManager(Location shop, ChatUser character) {

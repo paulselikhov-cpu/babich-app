@@ -17,6 +17,7 @@ import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.enums.LocationType;
+import com.platform.chat.domain.location.service.LocationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -40,6 +41,7 @@ public class MessageService {
     private final RoomRepository roomRepository;
     private final ChatUserRepository chatUserRepository;
     private final LocationUserRepository locationUserRepository;
+    private final LocationService locationService;
     private final SimpMessagingTemplate messagingTemplate;
     private final RoomReadStatusRepository readStatusRepository;
     private final UnreadService unreadService;
@@ -64,6 +66,7 @@ public class MessageService {
             return null;
         }
 
+        locationService.assertRoomAccessible(roomId, chatUser.getId());
         Message replyTo = resolveReplyTarget(replyToId, roomId);
 
         Message saved = saveMessage(room, chatUser, content, replyTo);
@@ -101,6 +104,7 @@ public class MessageService {
 
     @Transactional
     public RoomHistoryResponse getHistoryAndMarkRead(Long roomId, Long characterId, int page, int size) {
+        locationService.assertRoomAccessible(roomId, characterId);
         LocalDateTime previousReadAt = readStatusRepository.findByCharacterIdAndRoomId(characterId, roomId)
                 .map(RoomReadStatus::getLastReadAt)
                 .orElse(EPOCH);
@@ -141,7 +145,8 @@ public class MessageService {
     }
 
     @Transactional(readOnly = true)
-    public List<MessageResponse> getHistory(Long roomId, int page, int size) {
+    public List<MessageResponse> getHistory(Long roomId, Long characterId, int page, int size) {
+        locationService.assertRoomAccessible(roomId, characterId);
         Page<Message> result = messageRepository.findByRoomIdOrderByCreatedAtDesc(
                 roomId,
                 PageRequest.of(page, size)
@@ -155,12 +160,10 @@ public class MessageService {
     }
 
     @Transactional
-    public void deleteMessage(Long messageId, String username) {
+    public void deleteMessage(Long messageId, ChatUser character) {
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() -> new RuntimeException("Сообщение не найдено"));
-
-        ChatUser character = chatUserRepository.findByUsername(username)
-                .orElseThrow(() -> new RuntimeException("Персонаж не найден"));
+        locationService.assertRoomAccessible(message.getRoom().getId(), character.getId());
 
         boolean isAuthor = message.getCharacter() != null &&
                 message.getCharacter().getId().equals(character.getId());
@@ -195,7 +198,7 @@ public class MessageService {
     }
 
     @Transactional
-    public void deleteMessages(List<Long> messageIds, String username) {
-        messageIds.forEach(id -> deleteMessage(id, username));
+    public void deleteMessages(List<Long> messageIds, ChatUser character) {
+        messageIds.forEach(id -> deleteMessage(id, character));
     }
 }

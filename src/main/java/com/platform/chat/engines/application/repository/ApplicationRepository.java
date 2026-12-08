@@ -11,6 +11,7 @@ import java.util.List;
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
 
     List<Application> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<Application> findByUserIdAndDistrictIdOrderByCreatedAtDesc(Long userId, Long districtId);
 
     /** Все заявки, свежие сверху. */
     List<Application> findAllByOrderByCreatedAtDesc();

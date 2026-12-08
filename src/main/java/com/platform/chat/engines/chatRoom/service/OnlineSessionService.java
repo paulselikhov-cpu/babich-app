@@ -10,6 +10,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.repository.RoomRepository;
 
@@ -35,6 +36,7 @@ public class OnlineSessionService implements TickHandler {
     private final OnlineSessionRepository onlineSessionRepository;
     private final ChatUserRepository chatUserRepository;
     private final LocationRepository locationRepository;
+    private final LocationService locationService;
     private final RoomRepository roomRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -79,6 +81,7 @@ public class OnlineSessionService implements TickHandler {
                 .orElseThrow(() -> new IllegalArgumentException("Локация не найдена: " + locationId));
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
+        locationService.assertRoomBelongsToLocation(roomId, locationId, characterId);
 
         OnlineSession presence = onlineSessionRepository.findByCharacterId(characterId)
                 .orElseGet(OnlineSession::new);
@@ -185,7 +188,7 @@ public class OnlineSessionService implements TickHandler {
 
     private void broadcastPresenceCount(Long locationId, boolean online) {
         messagingTemplate.convertAndSend(
-                "/topic/locations.presence-counts",
+                "/topic/location." + locationId + ".presence-counts",
                 new OnlineSessionsCountResponse(locationId, online)
         );
     }

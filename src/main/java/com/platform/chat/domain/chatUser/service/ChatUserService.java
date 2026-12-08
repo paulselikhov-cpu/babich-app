@@ -71,13 +71,13 @@ public class ChatUserService {
         return chatUserRepository.findByUserIdAndDistrictId(userId, districtId);
     }
 
-    public ChatUser getChatUserByUserName(String userName) {
-        ChatUser chatUser = chatUserRepository.findByUsername(userName).orElse(null);
-        if (chatUser == null) {
-            log.debug("Пользователь {} не найден в системе", userName);
-            return null;
-        }
-        return chatUser;
+    public ChatUser getChatUserByUserNameAndDistrict(String userName, Long districtId) {
+        Long userId = userRepository.findByUsername(userName)
+                .map(User::getId)
+                .orElseThrow(() -> new AccessDeniedException("Пользователь не найден"));
+        return chatUserRepository.findByUserIdAndDistrictId(userId, districtId)
+                .orElseThrow(() -> new AccessDeniedException(
+                        "У пользователя нет персонажа в этом районе"));
     }
 
     /**
@@ -223,18 +223,35 @@ public class ChatUserService {
 
     /** Является ли персонаж (по username аккаунта) администратором. */
     public boolean isAdmin(String username) {
-        return chatUserRepository.findByUsername(username)
-                .map(u -> u.getRole() == ChatRole.ADMIN)
+        return userRepository.findByUsername(username)
+                .map(user -> chatUserRepository.existsByUserIdAndRole(user.getId(), ChatRole.ADMIN))
                 .orElse(false);
     }
 
     /** Является ли персонаж администратором или модератором (глобальная роль ChatUser.role). */
     public boolean isStaff(String username) {
-        return chatUserRepository.findByUsername(username)
-                .map(u -> u.getRole() == ChatRole.ADMIN
-                        || u.getRole() == ChatRole.MODERATOR
-                        || u.getCivicRole() == CivicRole.MAYOR)
+        return userRepository.findByUsername(username)
+                .map(user -> isPlatformStaff(username)
+                        || chatUserRepository.existsByUserIdAndCivicRole(user.getId(), CivicRole.MAYOR))
                 .orElse(false);
+    }
+
+    public boolean isPlatformStaff(String username) {
+        return userRepository.findByUsername(username)
+                .map(user -> chatUserRepository.existsByUserIdAndRoleIn(
+                        user.getId(), List.of(ChatRole.ADMIN, ChatRole.MODERATOR)))
+                .orElse(false);
+    }
+
+    public ChatUser getPlatformStaffCharacter(String username) {
+        Long userId = userRepository.findByUsername(username)
+                .map(User::getId)
+                .orElseThrow(() -> new AccessDeniedException("Пользователь не найден"));
+        return chatUserRepository.findAllByUserId(userId).stream()
+                .filter(character -> character.getRole() == ChatRole.ADMIN
+                        || character.getRole() == ChatRole.MODERATOR)
+                .findFirst()
+                .orElseThrow(() -> new AccessDeniedException("Нет прав сотрудника платформы"));
     }
 
     /**
@@ -309,8 +326,8 @@ public class ChatUserService {
     }
 
     // топ персонажей по рейтингу
-    public List<ChatUser> getTopChatUsers() {
-        return chatUserRepository.findAllByOrderByRatingDesc();
+    public List<ChatUser> getTopChatUsers(Long districtId) {
+        return chatUserRepository.findByDistrictIdOrderByRatingDesc(districtId);
     }
 
     /** Имя персонажа по его id (Optional, если персонаж не найден). */

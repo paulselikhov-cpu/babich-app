@@ -51,8 +51,10 @@ public class MessageController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteMessage(
             @PathVariable Long id,
+            @RequestParam Long characterId,
             Principal principal) {
-        messageService.deleteMessage(id, principal.getName());
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        messageService.deleteMessage(id, chatUserService.getChatUserById(characterId));
         return ResponseEntity.ok().build();
     }
 
@@ -63,8 +65,10 @@ public class MessageController {
     @DeleteMapping("/batch")
     public ResponseEntity<Void> deleteMessages(
             @RequestBody List<Long> messageIds,
+            @RequestParam Long characterId,
             Principal principal) {
-        messageService.deleteMessages(messageIds, principal.getName());
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        messageService.deleteMessages(messageIds, chatUserService.getChatUserById(characterId));
         return ResponseEntity.ok().build();
     }
 }

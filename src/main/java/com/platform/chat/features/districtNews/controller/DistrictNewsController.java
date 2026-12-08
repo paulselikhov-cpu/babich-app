@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
 import java.util.List;
-import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/districts/{districtId}/news")
@@ -25,12 +24,11 @@ public class DistrictNewsController {
 
     @GetMapping
     public List<DistrictNewsItem> getDistrictNews(@PathVariable Long districtId, Principal principal) {
-        ChatUser actor = principal == null
-                ? null
-                : chatUserService.getChatUserByUserName(principal.getName());
-        if (actor == null || !Objects.equals(actor.getDistrictId(), districtId)) {
+        if (principal == null) {
             throw new AccessDeniedException("Новости доступны жителям своего района");
         }
+        ChatUser actor = chatUserService.getChatUserByUserNameAndDistrict(
+                principal.getName(), districtId);
         return districtNewsService.getDistrictNews(districtId);
     }
 }

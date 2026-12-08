@@ -2,7 +2,6 @@ package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.entity.DistrictFacilityType;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -10,7 +9,6 @@ import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.entity.LocationUser;
@@ -32,11 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
- * Сервис для работы с локациями.
- * Локация = экземпляр созданный пользователем из шаблона.
+ * Сервис общей модели локаций и операций с пользовательскими локациями.
+ * Системные локации задаются начальными данными, пользовательские создаются из шаблона.
  *
  * Основные сценарии:
  * 1. Пользователь выбирает шаблон → создаём локацию с базовыми комнатами
@@ -55,7 +55,6 @@ public class LocationService {
     private final RoomContentCleaner roomContentCleaner;
     private final ChatUserRepository chatUserRepository;
     private final DistrictRepository districtRepository;
-    private final DistrictFacilityRepository districtFacilityRepository;
     private final LocationPaymentPort locationPaymentPort;
     private final WalletRepository walletRepository;
 
@@ -63,15 +62,13 @@ public class LocationService {
      * Получить все публичные пользовательские локации.
      * Показываем в общем списке — "найти локацию".
      */
-    public List<Location> getPublicLocations() {
-        return locationRepository.findByIsPublicTrue();
-    }
-
-    /**
-     * Получить все системные локации.
-     */
-    public List<Location> getSystemLocations() {
-        return locationRepository.findByType(LocationType.SYSTEM);
+    @Transactional(readOnly = true)
+    public List<LocationResponse> getPublicLocations(Long characterId) {
+        ChatUser character = requireCharacter(characterId);
+        return locationRepository.findByDistrictIdAndIsPublicTrue(character.getDistrictId()).stream()
+                .filter(location -> location.getType() != LocationType.SYSTEM)
+                .map(location -> resolveForView(location, characterId))
+                .toList();
     }
 
     /** Все системные и пользовательские локации района для администрирования. */
@@ -123,11 +120,17 @@ public class LocationService {
      * Системные локации не используют membership для назначения прав.
      * Сами публичные системные локации фронт берёт из /api/districts (не зависят от членства).
      */
+    @Transactional(readOnly = true)
     public List<LocationResponse> getMyLocations(Long characterId) {
+        ChatUser character = requireCharacter(characterId);
         List<LocationUser> memberships = locationUserRepository
                 .findByCharacterId(characterId);
 
         return memberships.stream()
+                .filter(member -> Objects.equals(
+                        member.getLocation().getDistrict().getId(), character.getDistrictId()))
+                .filter(member -> member.getLocation().getType() != LocationType.SYSTEM
+                        || member.getLocation().isOpen())
                 .map(member -> LocationResponse.from(
                         member.getLocation(),
                         member.getLocation().getType() == LocationType.SYSTEM ? null : member.getRole()
@@ -140,13 +143,14 @@ public class LocationService {
      * Используется глубоким переходом по маршруту /chat/location/{id}.
      *
      * Правила доступа:
-     * - системная локация (type = SYSTEM) — доступ всегда (всем жителям района);
+     * - открытая системная локация — доступ всем жителям района;
      * - публичная локация (isPublic) — доступ всегда;
      * - приватная локация (не public) — только для участника (LocationUser),
-     *   иначе AccessDeniedException → 403.
+     *   иначе AccessDeniedException → 403;
+     * - закрытая системная локация не доступна для просмотра и считается не найденной.
      *
      * @return LocationResponse с ролью текущего персонажа в этой локации
-     * @throws LocationNotFoundException если локации нет → 404
+     * @throws LocationNotFoundException если локации нет или системная локация закрыта → 404
      * @throws AccessDeniedException     если приватная и персонаж не member → 403
      */
     /**
@@ -160,7 +164,7 @@ public class LocationService {
      * нельзя было бы адресовать чужую локацию. Здесь это сделано структурно —
      * в URL района нет вообще.</p>
      *
-     * @throws LocationNotFoundException если в районе нет локации с таким кодом → 404
+     * @throws LocationNotFoundException если в районе нет локации с таким кодом или она закрыта → 404
      * @throws AccessDeniedException     если приватная и персонаж не участник → 403
      */
     @Transactional(readOnly = true)
@@ -172,7 +176,7 @@ public class LocationService {
                 .findByDistrictIdAndCode(character.getDistrictId(), code)
                 .orElseThrow(() -> new LocationNotFoundException(code));
 
-        requirePurchasedSystemFacility(location);
+        requireOpenSystemLocation(location);
         return resolveForView(location, characterId);
     }
 
@@ -180,24 +184,88 @@ public class LocationService {
     public LocationResponse getLocationForView(Long locationId, Long characterId) {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
-        requirePurchasedSystemFacility(location);
+        assertSameDistrict(location, requireCharacter(characterId));
+        requireOpenSystemLocation(location);
         return resolveForView(location, characterId);
     }
 
-    private void requirePurchasedSystemFacility(Location location) {
-        if (location.getType() != LocationType.SYSTEM) {
-            return;
+    @Transactional(readOnly = true)
+    public void assertLocationAccessible(Long locationId, Long characterId) {
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        ChatUser character = requireCharacter(characterId);
+        assertSameDistrict(location, character);
+        requireOpenSystemLocation(location);
+        if (location.getType() != LocationType.SYSTEM
+                && Boolean.FALSE.equals(location.getIsPublic())
+                && locationUserRepository.findByLocationIdAndCharacterId(locationId, characterId).isEmpty()) {
+            throw new AccessDeniedException("Доступ к приватной локации запрещён");
         }
-        DistrictFacilityType facilityType;
-        if (SystemLocationCode.GENERAL_MARKET.equals(location.getCode())) {
-            facilityType = DistrictFacilityType.SHOP;
-        } else if (SystemLocationCode.WAREHOUSE.equals(location.getCode())) {
-            facilityType = DistrictFacilityType.WAREHOUSE;
-        } else {
-            return;
+    }
+
+    @Transactional(readOnly = true)
+    public void assertRoomAccessible(Long roomId, Long characterId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
+        assertLocationAccessible(room.getLocation().getId(), characterId);
+    }
+
+    @Transactional(readOnly = true)
+    public void assertRoomBelongsToLocation(Long roomId, Long locationId, Long characterId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
+        if (!Objects.equals(room.getLocation().getId(), locationId)) {
+            throw new AccessDeniedException("Комната не принадлежит указанной локации");
         }
-        if (!districtFacilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                location.getDistrict().getId(), facilityType)) {
+        assertLocationAccessible(locationId, characterId);
+    }
+
+    @Transactional(readOnly = true)
+    public Long getLocationDistrictId(Long locationId) {
+        return locationRepository.findById(locationId)
+                .map(location -> location.getDistrict().getId())
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+    }
+
+    @Transactional(readOnly = true)
+    public Long getRoomDistrictId(Long roomId) {
+        return roomRepository.findById(roomId)
+                .map(room -> room.getLocation().getDistrict().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
+    }
+
+    @Transactional(readOnly = true)
+    public void assertSystemLocationOpen(Long locationId) {
+        locationRepository.findById(locationId).ifPresent(this::requireOpenSystemLocation);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> restrictLocationIdsToCharacter(Long characterId, List<Long> locationIds) {
+        ChatUser character = requireCharacter(characterId);
+        Set<Long> accessibleIds = locationRepository.findAllById(locationIds).stream()
+                .filter(location -> Objects.equals(
+                        location.getDistrict().getId(), character.getDistrictId()))
+                .filter(location -> location.getType() != LocationType.SYSTEM || location.isOpen())
+                .filter(location -> location.getType() == LocationType.SYSTEM
+                        || !Boolean.FALSE.equals(location.getIsPublic())
+                        || locationUserRepository.findByLocationIdAndCharacterId(
+                                location.getId(), characterId).isPresent())
+                .map(Location::getId)
+                .collect(Collectors.toSet());
+        return locationIds.stream()
+                .filter(accessibleIds::contains)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public void assertRoomLocationOpen(Long roomId) {
+        roomRepository.findById(roomId)
+                .map(Room::getLocation)
+                .ifPresent(this::requireOpenSystemLocation);
+    }
+
+    private void requireOpenSystemLocation(Location location) {
+        if (location.getType() == LocationType.SYSTEM && !location.isOpen()) {
             throw new LocationNotFoundException(location.getCode());
         }
     }
@@ -207,6 +275,9 @@ public class LocationService {
      * публичная — всем, приватная — только участникам.
      */
     private LocationResponse resolveForView(Location location, Long characterId) {
+        ChatUser character = requireCharacter(characterId);
+        assertSameDistrict(location, character);
+
         // системная локация — доступ всем жителям без членства
         if (location.getType() == LocationType.SYSTEM) {
             return LocationResponse.fromEntity(location);
@@ -228,6 +299,17 @@ public class LocationService {
                         "Доступ к локации запрещён: вы не являетесь участником"));
 
         return LocationResponse.from(location, member.getRole());
+    }
+
+    private ChatUser requireCharacter(Long characterId) {
+        return chatUserRepository.findById(characterId)
+                .orElseThrow(() -> new AccessDeniedException("Персонаж не найден"));
+    }
+
+    private void assertSameDistrict(Location location, ChatUser character) {
+        if (!Objects.equals(location.getDistrict().getId(), character.getDistrictId())) {
+            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        }
     }
 
     /**
@@ -361,6 +443,9 @@ public class LocationService {
     public LocationUser joinByInviteCode(String inviteCode, Long characterId) {
         Location location = locationRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new RuntimeException("Локация не найдена"));
+        ChatUser character = requireCharacter(characterId);
+        assertSameDistrict(location, character);
+        requireOpenSystemLocation(location);
 
         // если уже состоит — возвращаем существующее членство вместо ошибки
         Optional<LocationUser> existing = locationUserRepository
@@ -369,9 +454,6 @@ public class LocationService {
         if (existing.isPresent()) {
             return existing.get();
         }
-
-        ChatUser character = chatUserRepository.findById(characterId)
-                .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + characterId));
 
         LocationUser member = new LocationUser();
         member.setLocation(location);
@@ -398,6 +480,9 @@ public class LocationService {
                 .orElseThrow(() -> new RuntimeException(
                         "Локация не найдена: " + locationId
                 ));
+        ChatUser character = requireCharacter(characterId);
+        assertSameDistrict(location, character);
+        requireOpenSystemLocation(location);
 
         // проверяем что это владелец
         LocationUser member = locationUserRepository
@@ -421,11 +506,6 @@ public class LocationService {
         // проверяем баланс и списываем Coin через порт оплаты
         Long price = template.getExtendPriceCoin();
         if (price != null && price > 0) {
-            ChatUser character = chatUserRepository.findById(characterId)
-                    .orElseThrow(() -> new RuntimeException(
-                            "Персонаж не найден"
-                    ));
-
             if (character.getWallet().getBalance() < price) {
                 throw new RuntimeException(
                         "Недостаточно Coin. Нужно: " + price +
@@ -458,6 +538,13 @@ public class LocationService {
     public LocationUser appointModerator(Long locationId,
                                            Long ownerId,
                                            Long targetCharacterId) {
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        ChatUser owner = requireCharacter(ownerId);
+        ChatUser target = requireCharacter(targetCharacterId);
+        assertSameDistrict(location, owner);
+        assertSameDistrict(location, target);
+
         // проверяем что это владелец
         LocationUser ownerMember = locationUserRepository
                 .findByLocationIdAndCharacterId(locationId, ownerId)
@@ -528,6 +615,7 @@ public class LocationService {
      */
     @Transactional
     public void leaveLocation(Long locationId, Long characterId) {
+        assertLocationAccessible(locationId, characterId);
         LocationUser member = locationUserRepository
                 .findByLocationIdAndCharacterId(locationId, characterId)
                 .orElseThrow(() -> new RuntimeException("Вы не состоите в этой локации"));
@@ -545,6 +633,7 @@ public class LocationService {
      */
     @Transactional
     public void deleteLocation(Long locationId, Long characterId) {
+        assertLocationAccessible(locationId, characterId);
         LocationUser member = locationUserRepository
                 .findByLocationIdAndCharacterId(locationId, characterId)
                 .orElseThrow(() -> new RuntimeException("Вы не состоите в этой локации"));

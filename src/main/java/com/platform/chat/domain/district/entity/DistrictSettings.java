@@ -12,7 +12,7 @@ import lombok.Data;
  * которые проставляются при создании строки.
  * </p>
  * <p>Группы: election_* — выборы мэра, recall_* — обжалование/переизбрание,
- * расширение района — покупка объектов, магазинные налоги, складское пополнение
+ * расширение района — открытие системных локаций, магазинные налоги, складское пополнение
  * и выдача хлеба. Recall-поля доступны админке, но пока не используются
  * бэкендом.</p>
  */
@@ -54,8 +54,8 @@ public class DistrictSettings {
     private int recallQuorumPercent = 50;
 
     // === Расширение района ===
-    @Column(name = "shop_purchase_cost", nullable = false)
-    private long shopPurchaseCost = 3000;
+    @Column(name = "shop_unlock_cost", nullable = false)
+    private long shopUnlockCost = 3000;
 
     @Column(name = "shop_tax_percent", nullable = false)
     private int shopTaxPercent = 10;
@@ -63,11 +63,11 @@ public class DistrictSettings {
     @Column(name = "shop_tax_cooldown_hours", nullable = false)
     private int shopTaxCooldownHours = 24;
 
-    @Column(name = "warehouse_purchase_cost", nullable = false)
-    private long warehousePurchaseCost = 5000;
+    @Column(name = "warehouse_unlock_cost", nullable = false)
+    private long warehouseUnlockCost = 5000;
 
-    @Column(name = "warehouse_required_level", nullable = false)
-    private int warehouseRequiredLevel = 2;
+    @Column(name = "warehouse_unlock_required_level", nullable = false)
+    private int warehouseUnlockRequiredLevel = 2;
 
     @Column(name = "warehouse_restock_batch_size", nullable = false)
     private int warehouseRestockBatchSize = 10;

@@ -1,7 +1,6 @@
 package com.platform.chat.features.application.controller;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 
@@ -43,8 +42,9 @@ public class ApplicationController {
     private final ChatUserService chatUserService;
 
     @PostMapping("/register-passport")
-    public ResponseEntity<ApplicationSummary> registerPassport(Principal principal) {
-        ChatUser character = requireCharacter(principal);
+    public ResponseEntity<ApplicationSummary> registerPassport(
+            @RequestParam Long characterId, Principal principal) {
+        ChatUser character = requireCharacter(principal, characterId);
         return ResponseEntity.ok(submissionService.submitPassport(character));
     }
 
@@ -53,7 +53,7 @@ public class ApplicationController {
     public ResponseEntity<ApplicationSummary> approveApplication(
             @PathVariable Long id,
             Principal principal) {
-        ChatUser resolver = requireStaff(principal);
+        ChatUser resolver = requireResolver(principal, id);
         return ResponseEntity.ok(ApplicationSummary.from(moderationService.approve(id, resolver)));
     }
 
@@ -63,24 +63,27 @@ public class ApplicationController {
             @PathVariable Long id,
             @RequestParam(defaultValue = DEFAULT_REJECT_REASON) String reason,
             Principal principal) {
-        ChatUser resolver = requireStaff(principal);
+        ChatUser resolver = requireResolver(principal, id);
         return ResponseEntity.ok(ApplicationSummary.from(moderationService.reject(id, reason, resolver)));
     }
 
     @GetMapping("/my")
-    public ResponseEntity<List<ApplicationSummary>> getMyApplications(Principal principal) {
-        ChatUser character = requireCharacter(principal);
-        return ResponseEntity.ok(queryService.getMyApplications(character.getUserId()));
+    public ResponseEntity<List<ApplicationSummary>> getMyApplications(
+            @RequestParam Long characterId, Principal principal) {
+        ChatUser character = requireCharacter(principal, characterId);
+        return ResponseEntity.ok(queryService.getMyApplications(
+                character.getUserId(), character.getDistrictId()));
     }
 
     /**
      * Мэр видит заявки своего района; ADMIN/MODERATOR — заявки всех районов.
      */
     @GetMapping("/all")
-    public ResponseEntity<List<ApplicationView>> getAllApplications(Principal principal) {
-        ChatUser actor = requireCharacter(principal);
+    public ResponseEntity<List<ApplicationView>> getAllApplications(
+            @RequestParam Long characterId, Principal principal) {
+        ChatUser actor = requireCharacter(principal, characterId);
         List<ApplicationSummary> applications;
-        if (actor.getRole() == ChatRole.ADMIN || actor.getRole() == ChatRole.MODERATOR) {
+        if (chatUserService.isPlatformStaff(principal.getName())) {
             applications = queryService.getAllApplications();
         } else if (actor.getCivicRole() == CivicRole.MAYOR) {
             applications = moderationService.getApplicationsByDistrictId(actor.getDistrictId());
@@ -93,12 +96,12 @@ public class ApplicationController {
     /**
      * Персонаж текущего запроса.
      */
-    private ChatUser requireCharacter(Principal principal) {
-        ChatUser character = chatUserService.getChatUserByUserName(principal.getName());
-        if (character == null) {
-            throw new RuntimeException("Персонаж не найден для пользователя: " + principal.getName());
+    private ChatUser requireCharacter(Principal principal, Long characterId) {
+        if (principal == null) {
+            throw new AccessDeniedException("Требуется авторизация");
         }
-        return character;
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return chatUserService.getChatUserById(characterId);
     }
 
     /**
@@ -106,9 +109,18 @@ public class ApplicationController {
      * AccessDeniedException → 403 (см. GlobalExceptionHandler), фронт по 403
      * показывает «нет доступа».
      */
-    private ChatUser requireStaff(Principal principal) {
-        ChatUser actor = requireCharacter(principal);
-        if (!chatUserService.isStaff(principal.getName())) {
+    private ChatUser requireResolver(Principal principal, Long applicationId) {
+        if (principal == null) {
+            throw new AccessDeniedException("Требуется авторизация");
+        }
+        if (chatUserService.isPlatformStaff(principal.getName())) {
+            return chatUserService.getPlatformStaffCharacter(principal.getName());
+        }
+
+        Long districtId = moderationService.getApplicationDistrictId(applicationId);
+        ChatUser actor = chatUserService.getChatUserByUserNameAndDistrict(
+                principal.getName(), districtId);
+        if (actor.getCivicRole() != CivicRole.MAYOR) {
             throw new AccessDeniedException("Нет прав сотрудника мэрии");
         }
         return actor;

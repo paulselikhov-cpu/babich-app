@@ -19,8 +19,8 @@ public class ApplicationQueryService {
     private final ApplicationRepository applicationRepository;
 
     /** Заявки пользователя (внешний User.id), свежие сверху. */
-    public List<ApplicationSummary> getMyApplications(Long userId) {
-        return applicationRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
+    public List<ApplicationSummary> getMyApplications(Long userId, Long districtId) {
+        return applicationRepository.findByUserIdAndDistrictIdOrderByCreatedAtDesc(userId, districtId).stream()
                 .map(ApplicationSummary::from)
                 .toList();
     }

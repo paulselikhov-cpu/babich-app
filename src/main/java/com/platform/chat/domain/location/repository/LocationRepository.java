@@ -20,6 +20,9 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     // все публичные пользовательские локации — показываем в общем списке
     List<Location> findByIsPublicTrue();
 
+    @EntityGraph(attributePaths = {"wallet", "template"})
+    List<Location> findByDistrictIdAndIsPublicTrue(Long districtId);
+
     // все системные локации (по всем районам)
     List<Location> findByType(LocationType type);
 

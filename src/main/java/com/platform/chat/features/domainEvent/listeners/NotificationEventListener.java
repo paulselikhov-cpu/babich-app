@@ -83,7 +83,7 @@ public class NotificationEventListener {
 
             messagingTemplate.convertAndSendToUser(
                     resident.getUsername(),
-                    "/queue/notifications",
+                    "/queue/notifications." + resident.getId(),
                     NotificationResponse.from(notification)
             );
         }
@@ -130,7 +130,7 @@ public class NotificationEventListener {
 
             messagingTemplate.convertAndSendToUser(
                     resident.getUsername(),
-                    "/queue/notifications",
+                    "/queue/notifications." + resident.getId(),
                     NotificationResponse.from(notification)
             );
         }
@@ -194,7 +194,7 @@ public class NotificationEventListener {
 
         messagingTemplate.convertAndSendToUser(
                 character.getUsername(),
-                "/queue/notifications",
+                "/queue/notifications." + character.getId(),
                 NotificationResponse.from(notification)
         );
 

@@ -1,8 +1,6 @@
 package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.district.entity.DistrictFacilityType;
-import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
 import com.platform.chat.domain.district.repository.DistrictRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -20,7 +18,6 @@ import java.util.Objects;
 public class SystemLocationOwnershipService {
 
     private final DistrictRepository districtRepository;
-    private final DistrictFacilityRepository facilityRepository;
     private final LocationRepository locationRepository;
 
     @Transactional
@@ -38,15 +35,11 @@ public class SystemLocationOwnershipService {
                 .orElseThrow(() -> new IllegalStateException("В районе не найдена системная локация «Мэрия»"));
         cityHall.setOwner(mayor);
 
-        boolean shopActive = facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                districtId, DistrictFacilityType.SHOP);
-        boolean warehouseActive = facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                districtId, DistrictFacilityType.WAREHOUSE);
         for (Location location : locations) {
-            boolean activeMayorFacility =
-                    (shopActive && SystemLocationCode.GENERAL_MARKET.equals(location.getCode()))
-                            || (warehouseActive && SystemLocationCode.WAREHOUSE.equals(location.getCode()));
-            if (activeMayorFacility && location.getOwner() == null) {
+            boolean managedSystemLocation = location.isOpen()
+                    && (SystemLocationCode.GENERAL_MARKET.equals(location.getCode())
+                    || SystemLocationCode.WAREHOUSE.equals(location.getCode()));
+            if (managedSystemLocation && location.getOwner() == null) {
                 location.setOwner(mayor);
             }
         }

@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
-import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/districts/{districtId}/mayor-engine")
@@ -67,12 +66,12 @@ public class MayorEngineController {
     }
 
     private ChatUser requireMayor(Long districtId, Principal principal) {
-        ChatUser actor = principal == null
-                ? null
-                : chatUserService.getChatUserByUserName(principal.getName());
-        if (actor == null
-                || actor.getCivicRole() != CivicRole.MAYOR
-                || !Objects.equals(actor.getDistrictId(), districtId)) {
+        if (principal == null) {
+            throw new AccessDeniedException("Связь с системой доступна только мэру своего района");
+        }
+        ChatUser actor = chatUserService.getChatUserByUserNameAndDistrict(
+                principal.getName(), districtId);
+        if (actor.getCivicRole() != CivicRole.MAYOR) {
             throw new AccessDeniedException("Связь с системой доступна только мэру своего района");
         }
         return actor;

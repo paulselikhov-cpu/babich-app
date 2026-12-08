@@ -29,6 +29,14 @@ public class ApplicationModerationService {
         return applicationQueryService.getAllApplicationsByDistrictId(districtId);
     }
 
+    public Long getApplicationDistrictId(Long applicationId) {
+        Long districtId = requireApplication(applicationId).getDistrictId();
+        if (districtId == null) {
+            throw new IllegalStateException("У заявки не указан район");
+        }
+        return districtId;
+    }
+
     @Transactional
     public Application approve(Long applicationId, ChatUser resolver) {
         Application application = requireApplication(applicationId);

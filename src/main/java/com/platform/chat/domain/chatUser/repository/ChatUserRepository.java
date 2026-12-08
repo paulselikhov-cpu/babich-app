@@ -26,6 +26,7 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
 
     // топ по рейтингу
     List<ChatUser> findAllByOrderByRatingDesc();
+    List<ChatUser> findByDistrictIdOrderByRatingDesc(Long districtId);
 
     // найти всех персонажей пользователя (теперь может быть несколько — по одному на район)
     @Query("SELECT c FROM ChatUser c WHERE c.userId = :userId")
@@ -52,8 +53,9 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
     @Query("SELECT COUNT(c) > 0 FROM ChatUser c WHERE c.characterName = :characterName AND c.districtId = :districtId")
     boolean existsByCharacterNameAndDistrictId(@Param("characterName") String characterName, @Param("districtId") Long districtId);
 
-    // найти персонажа по username (дублируется из User для WS-уведомлений)
-    Optional<ChatUser> findByUsername(String username);
+    boolean existsByUserIdAndRole(Long userId, ChatRole role);
+    boolean existsByUserIdAndRoleIn(Long userId, List<ChatRole> roles);
+    boolean existsByUserIdAndCivicRole(Long userId, CivicRole civicRole);
 
     // все персонажи района
     List<ChatUser> findByDistrictId(Long districtId);

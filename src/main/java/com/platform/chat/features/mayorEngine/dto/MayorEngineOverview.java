@@ -25,7 +25,7 @@ public record MayorEngineOverview(
         int breadRewardQuantity,
         int breadRewardXp,
         int breadRewardActivityPercent,
-        boolean shopPurchased,
+        boolean shopOpen,
         int shopTaxPercent,
         int shopTaxCooldownHours,
         List<MayorLevelView> levels

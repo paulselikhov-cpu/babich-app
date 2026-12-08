@@ -10,8 +10,11 @@ import com.platform.chat.engines.poll.dto.DistrictElectionView;
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.entity.PollCandidate;
 import com.platform.chat.engines.poll.entity.PollVote;
+import com.platform.chat.engines.poll.enums.PollType;
+import com.platform.chat.engines.poll.enums.ScopeType;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -41,14 +44,7 @@ public class ElectionController {
     public ResponseEntity<?> initiate(
             @RequestParam Long districtId,
             Principal principal) {
-        ChatUser user = chatUserService.getChatUserByUserName(principal.getName());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Персонаж не найден"));
-        }
-        if (!districtId.equals(user.getDistrictId())) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                    .body(Map.of("message", "Выборы доступны только в районе вашего персонажа"));
-        }
+        ChatUser user = requireDistrictCharacter(districtId, principal);
         // Гейт 3-го уровня: только персонажи с LV3+ могут инициировать выборы
         if (!personLevelService.hasMinLevel(user, PersonLevel.LEVEL_3)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Требуется 3-й уровень персонажа"));
@@ -68,11 +64,8 @@ public class ElectionController {
     public ResponseEntity<?> join(
             @PathVariable Long pollId,
             Principal principal) {
-        ChatUser user = chatUserService.getChatUserByUserName(principal.getName());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Персонаж не найден"));
-        }
         try {
+            ChatUser user = requireElectionCharacter(pollId, principal);
             PollCandidate candidate = electionService.joinAsCandidate(pollId, user.getId());
             return ResponseEntity.ok(candidate);
         } catch (IllegalStateException | IllegalArgumentException e) {
@@ -88,11 +81,8 @@ public class ElectionController {
             @PathVariable Long pollId,
             @RequestParam Long candidateId,
             Principal principal) {
-        ChatUser user = chatUserService.getChatUserByUserName(principal.getName());
-        if (user == null) {
-            return ResponseEntity.badRequest().body(Map.of("message", "Персонаж не найден"));
-        }
         try {
+            ChatUser user = requireElectionCharacter(pollId, principal);
             PollVote vote = electionService.castVote(pollId, user.getId(), candidateId);
             return ResponseEntity.ok(vote);
         } catch (IllegalStateException | IllegalArgumentException e) {
@@ -127,9 +117,10 @@ public class ElectionController {
      * Получить статус голосования.
      */
     @GetMapping("/{pollId}")
-    public ResponseEntity<Poll> getStatus(@PathVariable Long pollId) {
+    public ResponseEntity<Poll> getStatus(@PathVariable Long pollId, Principal principal) {
         try {
-            Poll poll = electionService.getStatus(pollId);
+            Poll poll = requireDistrictElection(pollId);
+            requireDistrictCharacter(poll.getScopeId(), principal);
             return ResponseEntity.ok(poll);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
@@ -140,7 +131,10 @@ public class ElectionController {
      * Получить список кандидатов.
      */
     @GetMapping("/{pollId}/candidates")
-    public ResponseEntity<List<PollCandidate>> getCandidates(@PathVariable Long pollId) {
+    public ResponseEntity<List<PollCandidate>> getCandidates(
+            @PathVariable Long pollId, Principal principal) {
+        Poll poll = requireDistrictElection(pollId);
+        requireDistrictCharacter(poll.getScopeId(), principal);
         return ResponseEntity.ok(electionService.getCandidates(pollId));
     }
 
@@ -148,7 +142,10 @@ public class ElectionController {
      * Получить результаты голосования.
      */
     @GetMapping("/{pollId}/results")
-    public ResponseEntity<Map<Long, Integer>> getResults(@PathVariable Long pollId) {
+    public ResponseEntity<Map<Long, Integer>> getResults(
+            @PathVariable Long pollId, Principal principal) {
+        Poll poll = requireDistrictElection(pollId);
+        requireDistrictCharacter(poll.getScopeId(), principal);
         return ResponseEntity.ok(electionService.getResults(pollId));
     }
 
@@ -156,7 +153,9 @@ public class ElectionController {
      * Получить все выборы в районе.
      */
     @GetMapping("/district/{districtId}")
-    public ResponseEntity<List<Poll>> getByDistrict(@PathVariable Long districtId) {
+    public ResponseEntity<List<Poll>> getByDistrict(
+            @PathVariable Long districtId, Principal principal) {
+        requireDistrictCharacter(districtId, principal);
         return ResponseEntity.ok(electionService.getElectionsInDistrict(districtId));
     }
 
@@ -168,10 +167,29 @@ public class ElectionController {
     public ResponseEntity<DistrictElectionView> getOverview(
             @PathVariable Long districtId,
             Principal principal) {
-        ChatUser user = principal == null ? null
-                : chatUserService.getChatUserByUserName(principal.getName());
-        Long characterId = user == null ? null : user.getId();
-        return ResponseEntity.ok(electionService.getDistrictOverview(districtId, characterId));
+        ChatUser character = requireDistrictCharacter(districtId, principal);
+        return ResponseEntity.ok(electionService.getDistrictOverview(districtId, character.getId()));
+    }
+
+    private ChatUser requireElectionCharacter(Long pollId, Principal principal) {
+        Poll poll = requireDistrictElection(pollId);
+        return requireDistrictCharacter(poll.getScopeId(), principal);
+    }
+
+    private Poll requireDistrictElection(Long pollId) {
+        Poll poll = electionService.getStatus(pollId);
+        if (poll.getPollType() != PollType.ELECTION
+                || poll.getScopeType() != ScopeType.DISTRICT) {
+            throw new IllegalArgumentException("Голосование не является выборами района");
+        }
+        return poll;
+    }
+
+    private ChatUser requireDistrictCharacter(Long districtId, Principal principal) {
+        if (principal == null) {
+            throw new AccessDeniedException("Выборы доступны только жителям своего района");
+        }
+        return chatUserService.getChatUserByUserNameAndDistrict(principal.getName(), districtId);
     }
 
     /** Единый ответ 400 для гейтов и недопустимых состояний. */

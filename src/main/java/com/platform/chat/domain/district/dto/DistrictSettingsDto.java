@@ -22,15 +22,15 @@ public record DistrictSettingsDto(
         @Min(1) @Max(100)
         int recallQuorumPercent,
         @Min(0) @Max(1_000_000_000)
-        long shopPurchaseCost,
+        long shopUnlockCost,
         @Min(0) @Max(100)
         int shopTaxPercent,
         @Min(1) @Max(168)
         int shopTaxCooldownHours,
         @Min(0) @Max(1_000_000_000)
-        long warehousePurchaseCost,
+        long warehouseUnlockCost,
         @Min(1) @Max(100)
-        int warehouseRequiredLevel,
+        int warehouseUnlockRequiredLevel,
         @Min(1) @Max(1000)
         int warehouseRestockBatchSize,
         @Min(1) @Max(100)

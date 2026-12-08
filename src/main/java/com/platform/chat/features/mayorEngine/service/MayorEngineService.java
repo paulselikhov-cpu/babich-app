@@ -5,9 +5,7 @@ import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.district.entity.DistrictSettings;
-import com.platform.chat.domain.district.entity.DistrictFacilityType;
 import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.repository.DistrictFacilityRepository;
 import com.platform.chat.domain.district.service.DistrictMayorActivityPolicy;
 import com.platform.chat.domain.district.service.DistrictSettingsService;
 import com.platform.chat.domain.location.entity.Location;
@@ -60,7 +58,6 @@ public class MayorEngineService {
 
     private final DistrictRepository districtRepository;
     private final DistrictSettingsService districtSettingsService;
-    private final DistrictFacilityRepository facilityRepository;
     private final ChatUserRepository chatUserRepository;
     private final LocationRepository locationRepository;
     private final WalletRepository walletRepository;
@@ -156,8 +153,7 @@ public class MayorEngineService {
                 settings.getBreadRewardQuantity(),
                 settings.getBreadRewardXp(),
                 settings.getBreadRewardActivityPercent(),
-                facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                        districtId, DistrictFacilityType.SHOP),
+                isShopOpen(districtId),
                 settings.getShopTaxPercent(),
                 settings.getShopTaxCooldownHours(),
                 levels
@@ -170,9 +166,8 @@ public class MayorEngineService {
                 .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
         requireCurrentMayor(district, mayorCharacterId);
         DistrictSettings settings = districtSettingsService.getOrCreate(districtId);
-        if (!facilityRepository.existsByDistrictIdAndFacilityTypeAndActiveTrue(
-                districtId, DistrictFacilityType.SHOP)) {
-            throw new IllegalStateException("Мэр еще не купил магазин!");
+        if (!isShopOpen(districtId)) {
+            throw new IllegalStateException("Мэр еще не открыл магазин!");
         }
         Instant now = Instant.now();
         Instant availableAt = nextAvailableAt(
@@ -432,6 +427,13 @@ public class MayorEngineService {
         }
         return walletRepository.findByIdForUpdate(shop.getWallet().getId())
                 .orElseThrow(() -> new IllegalStateException("Кошелёк магазина не найден"));
+    }
+
+    private boolean isShopOpen(Long districtId) {
+        return locationRepository.findByDistrictIdAndCode(districtId, SystemLocationCode.GENERAL_MARKET)
+                .filter(location -> location.getType() == LocationType.SYSTEM)
+                .map(Location::isOpen)
+                .orElse(false);
     }
 
     private long calculateShopTax(long balance, int percent) {

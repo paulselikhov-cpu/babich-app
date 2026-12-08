@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.security.Principal;
 import java.util.Map;
@@ -27,8 +28,11 @@ public class WorkController {
     private final ChatUserService chatUserService;
 
     @PostMapping("/dvornik")
-    public ResponseEntity<WorkResultResponse> workAsDvornik(Principal principal) {
-        ChatUser chatUser = chatUserService.getChatUserByUserName(principal.getName());
+    public ResponseEntity<WorkResultResponse> workAsDvornik(
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        ChatUser chatUser = chatUserService.getChatUserById(characterId);
         if (chatUser == null) {
             return ResponseEntity.badRequest().build();
         }

@@ -10,6 +10,7 @@ import com.platform.chat.domain.wallet.entity.WalletType;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -27,8 +28,7 @@ import java.util.List;
  * - Владелец может обозначать текущего ответственного; invite_code отсутствует
  * - Её конкретный вид задаётся полем {@code code}
  *   (см. {@link com.platform.chat.domain.location.enums.SystemLocationCode})
- * - Доступна жителям района без приглашения; покупаемая инфраструктура
- *   доступна только при активной записи DistrictFacility
+ * - Доступна жителям района без приглашения, когда район её открыл
  * - Пример: "Мэрия" (CITY_HALL), "Площадь Ленина" (LENIN_SQUARE)
  *
  * <p>Отличие системной от пользовательской определяется полем {@link #type},
@@ -112,6 +112,12 @@ public class Location {
     @Enumerated(EnumType.STRING)
     @Column(name = "type", length = 30)
     private LocationType type;
+
+    @Column(name = "is_open", nullable = false)
+    private boolean open = true;
+
+    @Column(name = "opened_at")
+    private Instant openedAt;
 
     /**
      * Накопленный XP локации как игрового объекта. Значение задаётся

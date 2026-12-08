@@ -1,6 +1,7 @@
 package com.platform.chat.engines.chatRoom.controller;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.engines.chatRoom.service.OnlineSessionService;
 import com.platform.chat.engines.chatRoom.service.UnreadService;
 import com.platform.chat.engines.chatRoom.service.UnreadService.LocationUnreadSummary;
@@ -33,6 +34,7 @@ public class RoomStateController {
     private final UnreadService unreadService;
     private final OnlineSessionService onlineSessionService;
     private final ChatUserService chatUserService;
+    private final LocationService locationService;
 
     /** Разбивка непрочитанных по комнатам локации. {@code characterId} — только свой. */
     @GetMapping("/{locationId}/unread")
@@ -40,25 +42,41 @@ public class RoomStateController {
             @PathVariable Long locationId, @RequestParam Long characterId, Principal principal
     ) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        locationService.assertLocationAccessible(locationId, characterId);
         return unreadService.getLocationUnreadSummary(characterId, locationId);
     }
 
     // начальное число для бейджа 👥 N на кнопке-триггере — дальше обновляется
     // в реальном времени через WS-события, этот эндпоинт нужен только один раз при открытии
     @GetMapping("/{locationId}/online-count")
-    public long getOnlineCount(@PathVariable Long locationId) {
+    public long getOnlineCount(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        locationService.assertLocationAccessible(locationId, characterId);
         return onlineSessionService.getOnlineCount(locationId);
     }
 
     @GetMapping("/{locationId}/online-ids")
-    public List<Long> getOnlineCharacterIds(@PathVariable Long locationId) {
+    public List<Long> getOnlineCharacterIds(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        locationService.assertLocationAccessible(locationId, characterId);
         return onlineSessionService.getOnlineCharacterIds(locationId);
     }
 
     //Получение активных пользователей для списка локаций в сайдбаре
     @GetMapping("/online-counts")
-    public Map<Long, Long> getOnlineCounts(@RequestParam List<Long> locationIds) {
-        return onlineSessionService.getOnlineCounts(locationIds);
+    public Map<Long, Long> getOnlineCounts(
+            @RequestParam List<Long> locationIds,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return onlineSessionService.getOnlineCounts(
+                locationService.restrictLocationIdsToCharacter(characterId, locationIds));
     }
 
     /** Суммарные непрочитанные по локациям (бейджи сайдбара). {@code characterId} — только свой. */
@@ -67,6 +85,7 @@ public class RoomStateController {
             @RequestParam List<Long> locationIds, @RequestParam Long characterId, Principal principal
     ) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        return unreadService.getUnreadTotalsForLocations(characterId, locationIds);
+        return unreadService.getUnreadTotalsForLocations(
+                characterId, locationService.restrictLocationIdsToCharacter(characterId, locationIds));
     }
 }

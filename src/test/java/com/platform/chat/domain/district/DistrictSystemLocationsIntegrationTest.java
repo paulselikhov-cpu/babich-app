@@ -2,11 +2,15 @@ package com.platform.chat.domain.district;
 
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.district.service.DistrictService;
+import com.platform.chat.domain.district.dto.DistrictResponse;
 import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.room.entity.Room;
+import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,12 +20,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Регресс на баг: {@code District.systemLocations} — это {@code @OneToMany(mappedBy = "district")},
  * а {@code mappedBy} лишь связывает коллекцию с FK {@code locations.district_id} и НЕ фильтрует.
  * В итоге {@code GET /api/districts} в «системных локациях» отдавал ВСЕ локации района,
- * включая пользовательские и приватные чужие. Фильтр задан {@code @SQLRestriction("is_system = true")}.
+ * включая пользовательские и приватные чужие. Фильтр типа задан
+ * {@code @SQLRestriction("type = 'SYSTEM'")}; доступность закрытых системных локаций
+ * дополнительно фильтруется в DTO и сервисе района.
  *
  * <p>Тест не транзакционный (как остальные интеграционные тесты проекта): данные коммитятся
  * в dev-БД, поэтому код района/имена уникальны на каждый прогон.</p>
@@ -45,7 +52,13 @@ class DistrictSystemLocationsIntegrationTest {
     private LocationRepository locationRepository;
 
     @Autowired
+    private RoomRepository roomRepository;
+
+    @Autowired
     private LocationService locationService;
+
+    @Autowired
+    private DistrictService districtService;
 
     @Test
     @DisplayName("Системные локации района загружаются с кошельками, баланс можно изменить")
@@ -65,6 +78,21 @@ class DistrictSystemLocationsIntegrationTest {
         systemLocation.setWallet(Wallet.locationWallet());
         systemLocation = locationRepository.save(systemLocation);
 
+        Location closedSystemLocation = new Location();
+        closedSystemLocation.setDistrict(district);
+        closedSystemLocation.setName("Полицейский участок (тест)");
+        closedSystemLocation.setCode("POLICE_STATION");
+        closedSystemLocation.setType(LocationType.SYSTEM);
+        closedSystemLocation.setOpen(false);
+        closedSystemLocation.setWallet(Wallet.locationWallet());
+        closedSystemLocation = locationRepository.save(closedSystemLocation);
+        Location closedLocation = closedSystemLocation;
+        Room closedRoom = new Room();
+        closedRoom.setLocation(closedSystemLocation);
+        closedRoom.setName("Закрытая комната");
+        closedRoom = roomRepository.save(closedRoom);
+        Long closedRoomId = closedRoom.getId();
+
         Location userLocation = new Location();
         userLocation.setDistrict(district);
         userLocation.setName("Квартира игрока (тест)");
@@ -80,12 +108,22 @@ class DistrictSystemLocationsIntegrationTest {
         assertThat(systemLocations)
                 .as("в systemLocations не должно быть пользовательской локации")
                 .extracting(Location::getId)
-                .containsExactly(systemLocation.getId());
+                .containsExactlyInAnyOrder(systemLocation.getId(), closedSystemLocation.getId());
         assertThat(systemLocations)
                 .allMatch(l -> l.getType() == LocationType.SYSTEM);
         assertThat(systemLocations)
                 .extracting(Location::getId)
                 .doesNotContain(userLocation.getId());
+        assertThat(DistrictResponse.fromEntity(loaded).getSystemLocations())
+                .extracting(location -> location.getId())
+                .containsExactly(systemLocation.getId());
+        assertThat(districtService.getSystemLocationsByDistrict(districtId))
+                .extracting(Location::getId)
+                .containsExactly(systemLocation.getId());
+        assertThatThrownBy(() -> locationService.assertSystemLocationOpen(closedLocation.getId()))
+                .isInstanceOf(com.platform.chat.domain.location.exception.LocationNotFoundException.class);
+        assertThatThrownBy(() -> locationService.assertRoomLocationOpen(closedRoomId))
+                .isInstanceOf(com.platform.chat.domain.location.exception.LocationNotFoundException.class);
 
         List<Location> listedSystemLocations = districtRepository.findAllWithSystemLocations().stream()
                 .filter(d -> d.getId().equals(districtId))

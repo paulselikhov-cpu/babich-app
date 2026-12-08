@@ -1,6 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
-                "auth::JwtService"
+                "auth::JwtService",
+                "chat.domain.location"
         },
         type = ApplicationModule.Type.OPEN
 )

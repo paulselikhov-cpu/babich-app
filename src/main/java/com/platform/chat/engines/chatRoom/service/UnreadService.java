@@ -103,7 +103,7 @@ public class UnreadService {
 
             messagingTemplate.convertAndSendToUser(
                     username,
-                    "/queue/unread-updates",
+                    "/queue/unread-updates." + characterId,
                     new UnreadUpdateResponse(roomId, locationId, count)
             );
         }
@@ -116,7 +116,7 @@ public class UnreadService {
     public void notifySelfRoomRead(Room room, Long characterId, String username) {
         messagingTemplate.convertAndSendToUser(
                 username,
-                "/queue/unread-updates",
+                "/queue/unread-updates." + characterId,
                 new UnreadUpdateResponse(room.getId(), room.getLocation().getId(), 0L)
         );
     }

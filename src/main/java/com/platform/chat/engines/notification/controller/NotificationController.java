@@ -5,7 +5,7 @@ import com.platform.chat.engines.notification.entity.Notification;
 import com.platform.chat.engines.notification.service.NotificationService;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.chatUser.service.ChatUserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,15 +24,13 @@ import java.util.List;
 public class NotificationController {
 
     private final NotificationService notificationService;
-    private final ChatUserRepository chatUserRepository;
+    private final ChatUserService chatUserService;
 
     /** Все уведомления текущего персонажа (свежие сверху). */
     @GetMapping
-    public ResponseEntity<List<NotificationResponse>> list(Principal principal) {
-        ChatUser character = resolveCharacter(principal);
-        if (character == null) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<List<NotificationResponse>> list(
+            @RequestParam Long characterId, Principal principal) {
+        ChatUser character = requireCharacter(principal, characterId);
         List<NotificationResponse> result = notificationService.getNotifications(character.getId())
                 .stream().map(NotificationResponse::from).toList();
         return ResponseEntity.ok(result);
@@ -40,27 +38,31 @@ public class NotificationController {
 
     /** Число непрочитанных уведомлений (для бейджа на колокольчике). */
     @GetMapping("/unread-count")
-    public ResponseEntity<Long> unreadCount(Principal principal) {
-        ChatUser character = resolveCharacter(principal);
-        if (character == null) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Long> unreadCount(
+            @RequestParam Long characterId, Principal principal) {
+        ChatUser character = requireCharacter(principal, characterId);
         return ResponseEntity.ok(notificationService.countUnread(character.getId()));
     }
 
     @PostMapping("/{id}/read")
-    public ResponseEntity<NotificationResponse> markRead(@PathVariable Long id) {
-        return respond(notificationService.markRead(id));
+    public ResponseEntity<NotificationResponse> markRead(
+            @PathVariable Long id, @RequestParam Long characterId, Principal principal) {
+        requireCharacter(principal, characterId);
+        return respond(notificationService.markRead(id, characterId));
     }
 
     @PostMapping("/{id}/accept")
-    public ResponseEntity<NotificationResponse> accept(@PathVariable Long id) {
-        return respond(notificationService.acceptAction(id));
+    public ResponseEntity<NotificationResponse> accept(
+            @PathVariable Long id, @RequestParam Long characterId, Principal principal) {
+        requireCharacter(principal, characterId);
+        return respond(notificationService.acceptAction(id, characterId));
     }
 
     @PostMapping("/{id}/decline")
-    public ResponseEntity<NotificationResponse> decline(@PathVariable Long id) {
-        return respond(notificationService.declineAction(id));
+    public ResponseEntity<NotificationResponse> decline(
+            @PathVariable Long id, @RequestParam Long characterId, Principal principal) {
+        requireCharacter(principal, characterId);
+        return respond(notificationService.declineAction(id, characterId));
     }
 
     private ResponseEntity<NotificationResponse> respond(Notification n) {
@@ -70,10 +72,8 @@ public class NotificationController {
         return ResponseEntity.ok(NotificationResponse.from(n));
     }
 
-    private ChatUser resolveCharacter(Principal principal) {
-        if (principal == null) {
-            return null;
-        }
-        return chatUserRepository.findByUsername(principal.getName()).orElse(null);
+    private ChatUser requireCharacter(Principal principal, Long characterId) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return chatUserService.getChatUserById(characterId);
     }
 }

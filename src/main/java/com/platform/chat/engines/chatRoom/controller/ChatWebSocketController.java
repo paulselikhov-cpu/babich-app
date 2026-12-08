@@ -2,6 +2,7 @@ package com.platform.chat.engines.chatRoom.controller;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.engines.chatRoom.dto.ChatActionMessageRequest;
 import com.platform.chat.engines.chatRoom.dto.ChatMessageRequest;
 import com.platform.chat.engines.chatRoom.dto.MessageResponse;
@@ -24,13 +25,15 @@ public class ChatWebSocketController {
     private final SimpMessagingTemplate messagingTemplate;
     private final MessageService messageService;
     private final ChatUserService chatUserService;
+    private final LocationService locationService;
     private final OnlineSessionService onlineSessionService;
     private final UnreadService unreadService;
 
     // ─── отправить сообщение ──────────────────────────────────────────────
     @MessageMapping("/chat.history.send")
     public void sendMessage(ChatMessageRequest messageParams, Principal principal) {
-        ChatUser chatUser = chatUserService.getChatUserByUserName(principal.getName());
+        Long roomId = Long.parseLong(messageParams.getRoomId());
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
 
         MessageResponse messageResponse = messageService.saveByUser(
                 chatUser,
@@ -46,7 +49,7 @@ public class ChatWebSocketController {
                 messageResponse
         );
 
-        unreadService.notifyRoomUnreadChanged(Long.parseLong(messageParams.getRoomId()), chatUser.getId());
+        unreadService.notifyRoomUnreadChanged(roomId, chatUser.getId());
     }
 
     // ─── вошёл в комнату ─────────────────────────────────────────────────
@@ -58,13 +61,16 @@ public class ChatWebSocketController {
             Principal principal,
             SimpMessageHeaderAccessor headerAccessor
     ) {
-        ChatUser chatUser = chatUserService.getChatUserByUserName(principal.getName());
+        Long roomId = Long.parseLong(messageParams.getRoomId());
+        Long locationId = Long.parseLong(messageParams.getLocationId());
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        locationService.assertRoomBelongsToLocation(roomId, locationId, chatUser.getId());
 
         onlineSessionService.enterRoom(
                 headerAccessor.getSessionId(),
                 chatUser.getId(),
-                Long.parseLong(messageParams.getLocationId()),
-                Long.parseLong(messageParams.getRoomId())
+                locationId,
+                roomId
         );
 
         MessageResponse messageResponse = MessageResponse.getResponseByActionType(MessageActionType.JOIN, chatUser);
@@ -77,7 +83,8 @@ public class ChatWebSocketController {
     // ─── индикатор печати ────────────────────────────────────────────────
     @MessageMapping("/chat.typing")
     public void typing(ChatActionMessageRequest message, Principal principal) {
-        ChatUser chatUser = chatUserService.getChatUserByUserName(principal.getName());
+        Long roomId = Long.parseLong(message.getRoomId());
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
         MessageResponse messageResponse = MessageResponse.getResponseByActionType(MessageActionType.TYPING, chatUser);
 
         messagingTemplate.convertAndSend(
@@ -88,11 +95,14 @@ public class ChatWebSocketController {
 
     @MessageMapping("/chat.leave")
     public void leaveChat(ChatActionMessageRequest messageParams, Principal principal) {
-        ChatUser chatUser = chatUserService.getChatUserByUserName(principal.getName());
+        Long roomId = Long.parseLong(messageParams.getRoomId());
+        Long locationId = Long.parseLong(messageParams.getLocationId());
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        locationService.assertRoomBelongsToLocation(roomId, locationId, chatUser.getId());
         onlineSessionService.leaveRoom(
                 chatUser.getId(),
-                Long.parseLong(messageParams.getLocationId()),
-                Long.parseLong(messageParams.getRoomId())
+                locationId,
+                roomId
         );
     }
 
@@ -104,7 +114,16 @@ public class ChatWebSocketController {
 
     @MessageMapping("/chat.read")
     public void markRead(ChatActionMessageRequest messageParams, Principal principal) {
-        ChatUser chatUser = chatUserService.getChatUserByUserName(principal.getName());
-        unreadService.markRead(chatUser.getId(), Long.parseLong(messageParams.getRoomId()));
+        Long roomId = Long.parseLong(messageParams.getRoomId());
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        unreadService.markRead(chatUser.getId(), roomId);
+    }
+
+    private ChatUser requireCharacterInRoom(Principal principal, Long roomId) {
+        Long districtId = locationService.getRoomDistrictId(roomId);
+        ChatUser character = chatUserService.getChatUserByUserNameAndDistrict(
+                principal.getName(), districtId);
+        locationService.assertRoomAccessible(roomId, character.getId());
+        return character;
     }
 }

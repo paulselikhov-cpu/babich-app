@@ -3,6 +3,7 @@ package com.platform.chat.engines.notification.service;
 import com.platform.chat.engines.notification.repository.NotificationRepository;
 import com.platform.chat.engines.notification.entity.Notification;
 import com.platform.chat.engines.notification.dto.NotificationContextData;
+import org.springframework.security.access.AccessDeniedException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,22 +68,19 @@ public class NotificationService {
      * (null — если не найдено).
      */
     @Transactional
-    public Notification markRead(Long notificationId) {
-        return notificationRepository.findById(notificationId)
-                .map(n -> {
-                    n.setRead(true);
-                    return notificationRepository.save(n);
-                })
-                .orElse(null);
+    public Notification markRead(Long notificationId, Long characterId) {
+        return requireRecipient(notificationId, characterId, false).map(n -> {
+            n.setRead(true);
+            return notificationRepository.save(n);
+        }).orElse(null);
     }
 
     /**
      * Подтвердить действие по уведомлению.
      */
     @Transactional
-    public Notification acceptAction(Long notificationId) {
-        Notification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new IllegalArgumentException("Уведомление не найдено: " + notificationId));
+    public Notification acceptAction(Long notificationId, Long characterId) {
+        Notification notification = requireRecipient(notificationId, characterId, true).orElseThrow();
         if (!notification.isRequiresAction()) {
             throw new IllegalStateException("Уведомление не требует действия");
         }
@@ -95,14 +93,27 @@ public class NotificationService {
      * Отказаться от действия по уведомлению.
      */
     @Transactional
-    public Notification declineAction(Long notificationId) {
-        Notification notification = notificationRepository.findById(notificationId)
-                .orElseThrow(() -> new IllegalArgumentException("Уведомление не найдено: " + notificationId));
+    public Notification declineAction(Long notificationId, Long characterId) {
+        Notification notification = requireRecipient(notificationId, characterId, true).orElseThrow();
         if (!notification.isRequiresAction()) {
             throw new IllegalStateException("Уведомление не требует действия");
         }
         notification.setActionStatus("DECLINED");
         notification.setRead(true);
         return notificationRepository.save(notification);
+    }
+
+    private java.util.Optional<Notification> requireRecipient(
+            Long notificationId, Long characterId, boolean required) {
+        java.util.Optional<Notification> notification =
+                notificationRepository.findByIdAndRecipientCharacterId(notificationId, characterId);
+        if (notification.isEmpty() && required) {
+            throw new IllegalArgumentException("Уведомление не найдено: " + notificationId);
+        }
+        if (notification.isEmpty()
+                && notificationRepository.existsById(notificationId)) {
+            throw new AccessDeniedException("Доступ к уведомлению запрещён");
+        }
+        return notification;
     }
 }

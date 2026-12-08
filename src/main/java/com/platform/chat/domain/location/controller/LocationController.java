@@ -47,8 +47,11 @@ public class LocationController {
      * Показываем на главной странице чата.
      */
     @GetMapping
-    public List<Location> getPublicLocations() {
-        return locationService.getPublicLocations();
+    public List<LocationResponse> getPublicLocations(
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return locationService.getPublicLocations(characterId);
     }
 
     /**
@@ -112,9 +115,9 @@ public class LocationController {
      * Локация по id с проверкой доступа текущего персонажа.
      * Используется глубоким переходом по маршруту /chat/location/{locationId}.
      *
-     * Доступ: системная → всегда; публичная → всегда;
+     * Доступ: открытая системная → всем жителям района; публичная → всегда;
      * приватная → только для участника (иначе 403).
-     * Локация не найдена → 404.
+     * Закрытая системная локация или отсутствующая локация → 404.
      */
     /**
      * GET /api/locations/by-code/{code}
@@ -200,7 +203,12 @@ public class LocationController {
      * Вызывается при открытии локации.
      */
     @GetMapping("/{locationId}/rooms")
-    public List<Room> getRooms(@PathVariable Long locationId) {
+    public List<Room> getRooms(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        locationService.assertLocationAccessible(locationId, characterId);
         return roomService.getRoomsByLocation(locationId);
     }
 

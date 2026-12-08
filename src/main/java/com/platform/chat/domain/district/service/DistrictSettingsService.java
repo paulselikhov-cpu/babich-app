@@ -63,11 +63,11 @@ public class DistrictSettingsService {
         s.setRecallDurationHours(dto.recallDurationHours());
         s.setRecallAliveWindowDays(dto.recallAliveWindowDays());
         s.setRecallQuorumPercent(dto.recallQuorumPercent());
-        s.setShopPurchaseCost(dto.shopPurchaseCost());
+        s.setShopUnlockCost(dto.shopUnlockCost());
         s.setShopTaxPercent(dto.shopTaxPercent());
         s.setShopTaxCooldownHours(dto.shopTaxCooldownHours());
-        s.setWarehousePurchaseCost(dto.warehousePurchaseCost());
-        s.setWarehouseRequiredLevel(dto.warehouseRequiredLevel());
+        s.setWarehouseUnlockCost(dto.warehouseUnlockCost());
+        s.setWarehouseUnlockRequiredLevel(dto.warehouseUnlockRequiredLevel());
         s.setWarehouseRestockBatchSize(dto.warehouseRestockBatchSize());
         s.setWarehouseRestockCostPercent(dto.warehouseRestockCostPercent());
         s.setBreadRewardQuantity(dto.breadRewardQuantity());
@@ -86,11 +86,11 @@ public class DistrictSettingsService {
                 s.getRecallDurationHours(),
                 s.getRecallAliveWindowDays(),
                 s.getRecallQuorumPercent(),
-                s.getShopPurchaseCost(),
+                s.getShopUnlockCost(),
                 s.getShopTaxPercent(),
                 s.getShopTaxCooldownHours(),
-                s.getWarehousePurchaseCost(),
-                s.getWarehouseRequiredLevel(),
+                s.getWarehouseUnlockCost(),
+                s.getWarehouseUnlockRequiredLevel(),
                 s.getWarehouseRestockBatchSize(),
                 s.getWarehouseRestockCostPercent(),
                 s.getBreadRewardQuantity(),

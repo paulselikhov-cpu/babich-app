@@ -10,6 +10,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 import java.util.List;
@@ -33,12 +34,22 @@ public class ChatUserController {
     }
 
     @GetMapping("/{id}")
-    public ChatUser getChatUserById(@PathVariable Long id) {
-        return chatUserService.getChatUserById(id);
+    public ChatUser getChatUserById(
+            @PathVariable Long id,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        ChatUser viewer = chatUserService.getChatUserById(characterId);
+        ChatUser target = chatUserService.getChatUserById(id);
+        if (!viewer.getDistrictId().equals(target.getDistrictId())) {
+            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        }
+        return target;
     }
 
     @GetMapping("/{id}/level")
-    public Long getChatUserLevelById(@PathVariable Long id) { 
+    public Long getChatUserLevelById(@PathVariable Long id, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), id);
         return chatUserService.getChatUserLevelById(id);
     }
 
@@ -62,13 +73,18 @@ public class ChatUserController {
     }
 
     @GetMapping("/top")
-    public List<ChatUser> getTopChatUsers() {
-        return chatUserService.getTopChatUsers();
+    public List<ChatUser> getTopChatUsers(
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return chatUserService.getTopChatUsers(
+                chatUserService.getChatUserById(characterId).getDistrictId());
     }
 
     /** Порог XP следующего уровня персонажа*/
     @GetMapping("/{id}/xp-threshold")
-    public Long getChatUserXpThreshold(@PathVariable Long id) {
+    public Long getChatUserXpThreshold(@PathVariable Long id, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), id);
         return chatUserService.getChatUserXpThresholdById(id);
     }
 
@@ -84,7 +100,14 @@ public class ChatUserController {
     }
 
     @GetMapping("/district/{districtId}/mayor")
-    public ResponseEntity<DistrictMayorView> getDistrictMayor(@PathVariable Long districtId) {
+    public ResponseEntity<DistrictMayorView> getDistrictMayor(
+            @PathVariable Long districtId,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        if (!districtId.equals(chatUserService.getChatUserById(characterId).getDistrictId())) {
+            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        }
         return chatUserService.findMayorByDistrictId(districtId)
                 .map(mayor -> ResponseEntity.ok(
                         new DistrictMayorView(mayor.getId(), mayor.getCharacterName())))

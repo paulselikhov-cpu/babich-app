@@ -1,6 +1,8 @@
 package com.platform.chat.engines.webSocket.config;
 
 import com.platform.auth.service.JwtService;
+import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.service.LocationService;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,9 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -29,17 +34,40 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
      * иначе пользователь не разлогинится, а уйдёт в бесконечный реконнект со старым токеном.
      */
     private static final String UNAUTHORIZED = "401 Unauthorized";
+    private static final Pattern ROOM_TOPIC =
+            Pattern.compile("^/topic/(?:room|typing)\\.(\\d+)$");
+    private static final Pattern LOCATION_PRESENCE_TOPIC =
+            Pattern.compile("^/topic/location\\.(\\d+)\\.presence$");
+    private static final Pattern LOCATION_COUNT_TOPIC =
+            Pattern.compile("^/topic/location\\.(\\d+)\\.presence-counts$");
+    private static final Pattern NOTIFICATION_TOPIC =
+            Pattern.compile("^/user/queue/notifications\\.(\\d+)$");
+    private static final Pattern UNREAD_TOPIC =
+            Pattern.compile("^/user/queue/unread-updates\\.(\\d+)$");
+    private static final Pattern DESTINATION_PATTERN_SYNTAX =
+            Pattern.compile("[*?{}]");
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final LocationService locationService;
+    private final ChatUserService chatUserService;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor =
                 MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
 
-        // перехватываем только CONNECT — он устанавливает Principal на всю сессию
-        if (accessor == null || !StompCommand.CONNECT.equals(accessor.getCommand())) {
+        if (accessor == null) {
+            return message;
+        }
+
+        if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+            rejectUnauthorizedDistrictSubscription(accessor.getDestination(), accessor);
+            return message;
+        }
+
+        // CONNECT устанавливает Principal на всю сессию.
+        if (!StompCommand.CONNECT.equals(accessor.getCommand())) {
             return message;
         }
 
@@ -76,6 +104,63 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         }
 
         return message;
+    }
+
+    private void rejectUnauthorizedDistrictSubscription(
+            String destination, StompHeaderAccessor accessor) {
+        if (destination == null) {
+            return;
+        }
+
+        String username = accessor.getUser() == null ? null : accessor.getUser().getName();
+        if (username == null) {
+            throw new MessagingException("Подписка требует аутентифицированного пользователя");
+        }
+        if (DESTINATION_PATTERN_SYNTAX.matcher(destination).find()) {
+            throw new MessagingException("Подписка на шаблонные destination запрещена");
+        }
+
+        Matcher roomTopic = ROOM_TOPIC.matcher(destination);
+        if (roomTopic.matches()) {
+            Long roomId = Long.parseLong(roomTopic.group(1));
+            Long districtId = locationService.getRoomDistrictId(roomId);
+            var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
+            locationService.assertRoomAccessible(roomId, character.getId());
+            return;
+        }
+
+        Matcher presenceTopic = LOCATION_PRESENCE_TOPIC.matcher(destination);
+        if (presenceTopic.matches()) {
+            Long locationId = Long.parseLong(presenceTopic.group(1));
+            Long districtId = locationService.getLocationDistrictId(locationId);
+            var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
+            locationService.assertLocationAccessible(locationId, character.getId());
+            return;
+        }
+
+        Matcher countTopic = LOCATION_COUNT_TOPIC.matcher(destination);
+        if (countTopic.matches()) {
+            Long locationId = Long.parseLong(countTopic.group(1));
+            Long districtId = locationService.getLocationDistrictId(locationId);
+            var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
+            locationService.assertLocationAccessible(locationId, character.getId());
+            return;
+        }
+
+        Matcher notificationTopic = NOTIFICATION_TOPIC.matcher(destination);
+        if (notificationTopic.matches()) {
+            Long characterId = Long.parseLong(notificationTopic.group(1));
+            chatUserService.assertCharacterOwnedBy(username, characterId);
+            chatUserService.getChatUserById(characterId);
+            return;
+        }
+
+        Matcher unreadTopic = UNREAD_TOPIC.matcher(destination);
+        if (unreadTopic.matches()) {
+            Long characterId = Long.parseLong(unreadTopic.group(1));
+            chatUserService.assertCharacterOwnedBy(username, characterId);
+            chatUserService.getChatUserById(characterId);
+        }
     }
 
     private String extractToken(StompHeaderAccessor accessor) {

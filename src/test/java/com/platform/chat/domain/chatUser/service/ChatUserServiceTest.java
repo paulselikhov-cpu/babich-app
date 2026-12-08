@@ -5,6 +5,8 @@ import com.platform.auth.repository.UserRepository;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,6 +17,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
@@ -40,6 +43,12 @@ class ChatUserServiceTest {
 
     @Mock
     private PersonLevelService personLevelService;
+
+    @Mock
+    private DistrictRepository districtRepository;
+
+    @Mock
+    private SystemLocationOwnershipService systemLocationOwnershipService;
 
     @InjectMocks
     private ChatUserService chatUserService;
@@ -133,6 +142,26 @@ class ChatUserServiceTest {
     }
 
     @Test
+    void resolvesCharacterByAccountAndRequestedDistrict() {
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
+        when(chatUserRepository.findByUserIdAndDistrictId(1L, 7L))
+                .thenReturn(Optional.of(ownCharacter));
+
+        assertThat(chatUserService.getChatUserByUserNameAndDistrict("vasya", 7L))
+                .isSameAs(ownCharacter);
+    }
+
+    @Test
+    void rejectsAccountWithoutCharacterInRequestedDistrict() {
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
+        when(chatUserRepository.findByUserIdAndDistrictId(1L, 7L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> chatUserService.getChatUserByUserNameAndDistrict("vasya", 7L))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("нет персонажа в этом районе");
+    }
+
+    @Test
     void allowsOwnAccountOnOnboarding() {
         // Онбординг: персонажа ещё нет, но userId — свой.
         when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
@@ -144,7 +173,6 @@ class ChatUserServiceTest {
     @Test
     void rejectsForeignAccountForRegularUser() {
         when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
-        when(chatUserRepository.findByUsername("vasya")).thenReturn(Optional.of(ownCharacter));
 
         assertThatThrownBy(() -> chatUserService.assertAccountIsSelfOrAdmin("vasya", 2L))
                 .isInstanceOf(AccessDeniedException.class)
@@ -153,11 +181,8 @@ class ChatUserServiceTest {
 
     @Test
     void allowsForeignAccountForAdmin() {
-        ChatUser admin = character(30L, 1L, "admin");
-        admin.setRole(ChatRole.ADMIN);
-
         when(userRepository.findByUsername("admin")).thenReturn(Optional.of(account(1L, "admin")));
-        when(chatUserRepository.findByUsername("admin")).thenReturn(Optional.of(admin));
+        when(chatUserRepository.existsByUserIdAndRole(1L, ChatRole.ADMIN)).thenReturn(true);
 
         assertThatCode(() -> chatUserService.assertAccountIsSelfOrAdmin("admin", 2L))
                 .doesNotThrowAnyException();
