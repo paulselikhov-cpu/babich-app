@@ -25,6 +25,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -58,6 +60,15 @@ public class MessageService {
      */
     @Transactional
     public MessageResponse saveByUser(ChatUser chatUser, String content, String stringRoomId, Long replyToId) {
+        var result = storeAttempt(chatUser, content, stringRoomId, replyToId, null);
+        return result == null ? null : result.message();
+    }
+
+    public record SendResult(MessageResponse message, boolean created) {}
+
+    @Transactional
+    public SendResult storeAttempt(ChatUser chatUser, String content, String stringRoomId,
+                                   Long replyToId, java.util.UUID clientMessageId) {
         Long roomId = Long.parseLong(stringRoomId);
         Room room = roomRepository.findById(roomId).orElse(null);
 
@@ -67,12 +78,18 @@ public class MessageService {
         }
 
         locationService.assertRoomAccessible(roomId, chatUser.getId());
+        if (clientMessageId != null) {
+            chatUserRepository.findByIdForUpdate(chatUser.getId()).orElseThrow();
+            var existing = messageRepository.findByCharacterIdAndRoomIdAndClientMessageId(
+                    chatUser.getId(), roomId, clientMessageId);
+            if (existing.isPresent()) return new SendResult(MessageResponse.fromMessage(existing.get()), false);
+        }
         Message replyTo = resolveReplyTarget(replyToId, roomId);
 
-        Message saved = saveMessage(room, chatUser, content, replyTo);
+        Message saved = saveMessage(room, chatUser, content, replyTo, clientMessageId);
         log.debug("Сообщение {} сохранено в комнате {}", saved.getId(), roomId);
 
-        return MessageResponse.fromMessage(saved);
+        return new SendResult(MessageResponse.fromMessage(saved), true);
     }
 
     private Message resolveReplyTarget(Long replyToId, Long roomId) {
@@ -92,7 +109,12 @@ public class MessageService {
     }
 
     public Message saveMessage(Room room, ChatUser chatUser, String content, Message replyTo) {
+        return saveMessage(room, chatUser, content, replyTo, null);
+    }
+
+    private Message saveMessage(Room room, ChatUser chatUser, String content, Message replyTo, java.util.UUID clientMessageId) {
         Message message = new Message();
+        message.setClientMessageId(clientMessageId);
         message.setRoom(room);
         message.setCharacter(chatUser);
         message.setContent(content);
@@ -191,10 +213,13 @@ public class MessageService {
         messageRepository.save(message);
 
         Long roomId = message.getRoom().getId();
-        messagingTemplate.convertAndSend(
-                "/topic/room." + roomId,
-                MessageResponse.deleted(messageId, roomId, message.getCharacter())
-        );
+        MessageResponse deleted = MessageResponse.deleted(messageId, roomId, message.getCharacter());
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                messagingTemplate.convertAndSend("/topic/room." + roomId, deleted);
+            }
+        });
     }
 
     @Transactional

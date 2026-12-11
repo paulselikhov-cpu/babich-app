@@ -37,12 +37,14 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
         JOIN FETCH m.character
         WHERE m.room.id = :roomId
         AND m.isDeleted = false
-        ORDER BY m.createdAt DESC
+        ORDER BY m.createdAt DESC, m.id DESC
     """)
     Page<Message> findByRoomIdOrderByCreatedAtDesc(
             @Param("roomId") Long roomId,
             Pageable pageable
     );
+
+    java.util.Optional<Message> findByCharacterIdAndRoomIdAndClientMessageId(Long characterId, Long roomId, java.util.UUID clientMessageId);
 
     // количество непрочитанных сообщений в комнате
     // (сообщения после определённого времени)

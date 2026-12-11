@@ -35,14 +35,20 @@ public class ChatWebSocketController {
         Long roomId = Long.parseLong(messageParams.getRoomId());
         ChatUser chatUser = requireCharacterInRoom(principal, roomId);
 
-        MessageResponse messageResponse = messageService.saveByUser(
+        var result = messageService.storeAttempt(
                 chatUser,
                 messageParams.getContent(),
                 messageParams.getRoomId(),
-                messageParams.getReplyToId()
+                messageParams.getReplyToId(),
+                messageParams.getClientMessageId()
         );
 
-        if (messageResponse == null) return;
+        if (result == null) return;
+        MessageResponse messageResponse = result.message();
+        if (!result.created()) {
+            messagingTemplate.convertAndSendToUser(principal.getName(), "/queue/chat-acks." + chatUser.getId(), messageResponse);
+            return;
+        }
 
         messagingTemplate.convertAndSend(
                 "/topic/room." + messageParams.getRoomId(),

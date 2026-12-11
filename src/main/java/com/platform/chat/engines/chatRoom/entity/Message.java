@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 @Data
 @Entity
 @Table(name = "messages",
+        uniqueConstraints = @UniqueConstraint(name = "uq_message_attempt", columnNames = {"character_id", "room_id", "client_message_id"}),
         indexes = {
                 // индекс для быстрой загрузки истории комнаты
                 @Index(name = "idx_messages_room_created",
@@ -92,6 +93,9 @@ public class Message {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reply_to_id")
     private Message replyTo;
+
+    @Column(name = "client_message_id")
+    private java.util.UUID clientMessageId;
 
     @PrePersist
     public void prePersist() {

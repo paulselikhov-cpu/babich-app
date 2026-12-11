@@ -23,6 +23,7 @@ public class MessageResponse {
     private Long id;
     private String roomId;
     private MessageActionType actionType = MessageActionType.CHAT;
+    private java.util.UUID clientMessageId;
     private String content;
     private LocalDateTime timestamp;
     private Boolean isDeleted = false;
@@ -61,7 +62,8 @@ public class MessageResponse {
         dto.setId(message.getId());
         dto.setRoomId(message.getRoom().getId().toString());
         dto.setActionType(MessageActionType.CHAT);
-        dto.setContent(message.getContent());
+        dto.setClientMessageId(message.getClientMessageId());
+        dto.setContent(Boolean.TRUE.equals(message.getIsDeleted()) ? null : message.getContent());
         dto.setTimestamp(message.getCreatedAt());
         dto.setIsDeleted(message.getIsDeleted());
 

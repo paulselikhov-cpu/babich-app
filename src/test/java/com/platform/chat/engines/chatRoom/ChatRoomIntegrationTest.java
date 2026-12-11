@@ -129,6 +129,26 @@ class ChatRoomIntegrationTest {
         locationUserRepository.save(membership);
     }
 
+    @Test
+    void repeatedAttemptReturnsOriginalIdEvenAfterDeletion() {
+        var key = java.util.UUID.randomUUID();
+        String roomId = room.getId().toString();
+        var first = messageService.storeAttempt(author, "первое", roomId, null, key);
+        var repeated = messageService.storeAttempt(author, "повтор", roomId, null, key);
+        assertThat(first.created()).isTrue();
+        assertThat(repeated.created()).isFalse();
+        assertThat(repeated.message().getId()).isEqualTo(first.message().getId());
+        assertThat(repeated.message().getContent()).isEqualTo("первое");
+        assertThat(messageService.getHistory(room.getId(), author.getId(), 0, 50))
+                .singleElement().satisfies(message -> assertThat(message.getClientMessageId()).isEqualTo(key));
+
+        messageService.deleteMessage(first.message().getId(), author);
+        var deleted = messageService.storeAttempt(author, "повтор", roomId, null, key);
+        assertThat(deleted.created()).isFalse();
+        assertThat(deleted.message().getIsDeleted()).isTrue();
+        assertThat(deleted.message().getContent()).isNull();
+    }
+
     private ChatUser createCharacter(String username, Long userIdBase, District district) {
         ChatUser user = new ChatUser();
         user.setUserId(userIdBase + System.nanoTime() % 1_000_000L);

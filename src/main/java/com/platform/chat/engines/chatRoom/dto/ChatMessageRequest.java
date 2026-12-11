@@ -6,6 +6,7 @@ import lombok.Data;
 public class ChatMessageRequest {
     private String roomId;
     private String locationId;
+    private java.util.UUID clientMessageId;
     private String content;
     private Long replyToId;
 }
