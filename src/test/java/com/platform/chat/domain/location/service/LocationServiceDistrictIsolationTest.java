@@ -5,7 +5,9 @@ import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.district.repository.DistrictRepository;
 import com.platform.chat.domain.location.entity.Location;
+import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.location.enums.LocationType;
+import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.exception.LocationNotFoundException;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
 import com.platform.chat.domain.location.repository.LocationRepository;
@@ -24,9 +26,12 @@ import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -107,6 +112,54 @@ class LocationServiceDistrictIsolationTest {
 
         assertThatThrownBy(() -> locationService.assertLocationAccessible(20L, 10L))
                 .isInstanceOf(LocationNotFoundException.class);
+    }
+
+    @Test
+    void joinsPublicLocationAndReusesMembershipOnRetry() {
+        ChatUser character = characterInDistrict(10L, 1L);
+        Location location = locationInDistrict(20L, 1L, true);
+        when(chatUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(character));
+        when(locationRepository.findById(20L)).thenReturn(Optional.of(location));
+        when(locationUserRepository.save(any(LocationUser.class))).thenAnswer(call -> call.getArgument(0));
+
+        LocationUser membership = locationService.joinPublicLocation(20L, 10L);
+        assertThat(membership.getRole()).isEqualTo(LocationUserRole.MEMBER);
+        assertThat(membership.getCharacter()).isSameAs(character);
+        assertThat(membership.getLocation()).isSameAs(location);
+        when(locationUserRepository.findByLocationIdAndCharacterId(20L, 10L)).thenReturn(Optional.of(membership));
+
+        assertThat(locationService.joinPublicLocation(20L, 10L)).isSameAs(membership);
+        verify(locationUserRepository, times(1)).save(any(LocationUser.class));
+    }
+
+    @Test
+    void publicJoinRejectsPrivateSystemAndForeignLocations() {
+        ChatUser character = characterInDistrict(10L, 1L);
+        Location system = locationInDistrict(21L, 1L, true);
+        system.setType(LocationType.SYSTEM);
+        when(chatUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(character));
+        when(locationRepository.findById(20L)).thenReturn(Optional.of(locationInDistrict(20L, 1L, false)));
+        when(locationRepository.findById(21L)).thenReturn(Optional.of(system));
+        when(locationRepository.findById(22L)).thenReturn(Optional.of(locationInDistrict(22L, 2L, true)));
+
+        for (long id : new long[]{20L, 21L, 22L}) {
+            assertThatThrownBy(() -> locationService.joinPublicLocation(id, 10L))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+        verify(locationUserRepository, never()).save(any(LocationUser.class));
+    }
+
+    @Test
+    void invitationStillGrantsMembershipInPrivateLocation() {
+        ChatUser character = characterInDistrict(10L, 1L);
+        Location location = locationInDistrict(20L, 1L, false);
+        when(chatUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(character));
+        when(locationRepository.findByInviteCode("invite")).thenReturn(Optional.of(location));
+        when(locationUserRepository.save(any(LocationUser.class))).thenAnswer(call -> call.getArgument(0));
+
+        LocationUser membership = locationService.joinByInviteCode("invite", 10L);
+        assertThat(membership.getLocation()).isSameAs(location);
+        assertThat(membership.getRole()).isEqualTo(LocationUserRole.MEMBER);
     }
 
     private ChatUser characterInDistrict(Long id, Long districtId) {

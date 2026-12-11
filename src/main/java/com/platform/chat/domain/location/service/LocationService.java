@@ -441,15 +441,34 @@ public class LocationService {
      */
     @Transactional
     public LocationUser joinByInviteCode(String inviteCode, Long characterId) {
+        ChatUser character = lockCharacterForJoin(characterId);
         Location location = locationRepository.findByInviteCode(inviteCode)
-                .orElseThrow(() -> new RuntimeException("Локация не найдена"));
-        ChatUser character = requireCharacter(characterId);
+                .orElseThrow(LocationNotFoundException::new);
         assertSameDistrict(location, character);
         requireOpenSystemLocation(location);
+        return findOrCreateMembership(location, character);
+    }
 
-        // если уже состоит — возвращаем существующее членство вместо ошибки
+    @Transactional
+    public LocationUser joinPublicLocation(Long locationId, Long characterId) {
+        ChatUser character = lockCharacterForJoin(characterId);
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        assertSameDistrict(location, character);
+        if (location.getType() == LocationType.SYSTEM || !Boolean.TRUE.equals(location.getIsPublic())) {
+            throw new AccessDeniedException("Вступление без приглашения доступно только в публичную пользовательскую локацию");
+        }
+        return findOrCreateMembership(location, character);
+    }
+
+    private ChatUser lockCharacterForJoin(Long characterId) {
+        return chatUserRepository.findByIdForUpdate(characterId)
+                .orElseThrow(() -> new AccessDeniedException("Персонаж не найден"));
+    }
+
+    private LocationUser findOrCreateMembership(Location location, ChatUser character) {
         Optional<LocationUser> existing = locationUserRepository
-                .findByLocationIdAndCharacterId(location.getId(), characterId);
+                .findByLocationIdAndCharacterId(location.getId(), character.getId());
 
         if (existing.isPresent()) {
             return existing.get();

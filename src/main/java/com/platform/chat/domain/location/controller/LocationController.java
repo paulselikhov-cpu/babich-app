@@ -178,8 +178,7 @@ public class LocationController {
     /**
      * POST /api/locations/join/{inviteCode}
      * Вступить в локацию по invite_code из ссылки.
-     * Тело запроса:
-     * { "characterId": 1 }
+     * Идентификатор персонажа передаётся в query-параметре characterId.
      * Ссылка для приглашения выглядит так:
      * localhost/chat/join/abc123xy
      * где abc123xy = invite_code
@@ -195,6 +194,15 @@ public class LocationController {
                 characterId
         );
         return ResponseEntity.ok(member);
+    }
+
+    @PostMapping("/{locationId:[0-9]+}/join")
+    public ResponseEntity<LocationUser> joinPublicLocation(
+            @PathVariable Long locationId,
+            @RequestParam Long characterId,
+            Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return ResponseEntity.ok(locationService.joinPublicLocation(locationId, characterId));
     }
 
     /**

@@ -6,6 +6,10 @@ package com.platform.chat.domain.location.exception;
  */
 public class LocationNotFoundException extends RuntimeException {
 
+    public LocationNotFoundException() {
+        super("Локация не найдена");
+    }
+
     public LocationNotFoundException(Long locationId) {
         super("Локация не найдена: " + locationId);
     }
