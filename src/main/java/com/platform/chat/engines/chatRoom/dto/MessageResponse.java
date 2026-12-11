@@ -11,15 +11,17 @@ import java.time.LocalDateTime;
  * Единый DTO для всех типов сообщений в чате.
  * Используется и для WebSocket и как основа для сохранения.
  *
- * CHAT    → id и character заполняются после сохранения в БД
- * JOIN    → только sender, roomId, timestamp
- * LEAVE   → только sender, roomId, timestamp
- * TYPING  → только sender, roomId
+ * Все события содержат roomId и timestamp.
+ * CHAT    → id, content, character и replyTo заполняются после сохранения в БД
+ * JOIN    → character
+ * DELETE  → id и данные автора с userId = null
+ * TYPING  → character (отправляется в отдельный typing topic)
  */
 @Data
 public class MessageResponse {
 
     private Long id;
+    private String roomId;
     private MessageActionType actionType = MessageActionType.CHAT;
     private String content;
     private LocalDateTime timestamp;
@@ -57,6 +59,7 @@ public class MessageResponse {
     public static MessageResponse fromMessage(Message message) {
         MessageResponse dto = new MessageResponse();
         dto.setId(message.getId());
+        dto.setRoomId(message.getRoom().getId().toString());
         dto.setActionType(MessageActionType.CHAT);
         dto.setContent(message.getContent());
         dto.setTimestamp(message.getCreatedAt());
@@ -85,24 +88,32 @@ public class MessageResponse {
         return dto;
     }
 
-    public static MessageResponse getResponseByActionType(MessageActionType actionType, ChatUser user) {
+    public static MessageResponse getResponseByActionType(
+            MessageActionType actionType, ChatUser user, Long roomId) {
         MessageResponse messageResponse = new MessageResponse();
         CharacterInfo info = new CharacterInfo();
         info.setUserId(user.getId());
         info.setCharacterName(user.getCharacterName());
         info.setAvatarUrl(user.getAvatarUrl());
         messageResponse.setCharacter(info);
+        messageResponse.setRoomId(roomId.toString());
         messageResponse.setActionType(actionType);
         messageResponse.setTimestamp(LocalDateTime.now());
         return messageResponse;
     }
 
-    public static MessageResponse deleted(Long messageId, Long roomId) {
+    public static MessageResponse deleted(Long messageId, Long roomId, ChatUser author) {
         MessageResponse response = new MessageResponse();
         response.setId(messageId);
+        response.setRoomId(roomId.toString());
         response.setActionType(MessageActionType.DELETE);
         response.setIsDeleted(true);
         response.setTimestamp(LocalDateTime.now());
+        CharacterInfo info = new CharacterInfo();
+        info.setUserId(null);
+        info.setCharacterName(author == null ? "Система" : author.getCharacterName());
+        info.setAvatarUrl(author == null ? null : author.getAvatarUrl());
+        response.setCharacter(info);
         return response;
     }
 }

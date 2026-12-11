@@ -193,7 +193,7 @@ public class MessageService {
         Long roomId = message.getRoom().getId();
         messagingTemplate.convertAndSend(
                 "/topic/room." + roomId,
-                MessageResponse.deleted(messageId, roomId)
+                MessageResponse.deleted(messageId, roomId, message.getCharacter())
         );
     }
 

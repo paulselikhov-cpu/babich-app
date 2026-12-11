@@ -73,7 +73,8 @@ public class ChatWebSocketController {
                 roomId
         );
 
-        MessageResponse messageResponse = MessageResponse.getResponseByActionType(MessageActionType.JOIN, chatUser);
+        MessageResponse messageResponse = MessageResponse.getResponseByActionType(
+                MessageActionType.JOIN, chatUser, roomId);
         messagingTemplate.convertAndSend(
                 "/topic/room." + messageParams.getRoomId(),
                 messageResponse
@@ -85,7 +86,8 @@ public class ChatWebSocketController {
     public void typing(ChatActionMessageRequest message, Principal principal) {
         Long roomId = Long.parseLong(message.getRoomId());
         ChatUser chatUser = requireCharacterInRoom(principal, roomId);
-        MessageResponse messageResponse = MessageResponse.getResponseByActionType(MessageActionType.TYPING, chatUser);
+        MessageResponse messageResponse = MessageResponse.getResponseByActionType(
+                MessageActionType.TYPING, chatUser, roomId);
 
         messagingTemplate.convertAndSend(
                 "/topic/typing." + message.getRoomId(),
