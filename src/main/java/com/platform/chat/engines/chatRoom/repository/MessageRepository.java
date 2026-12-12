@@ -46,6 +46,9 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
 
     java.util.Optional<Message> findByCharacterIdAndRoomIdAndClientMessageId(Long characterId, Long roomId, java.util.UUID clientMessageId);
 
+    long countByRoomIdAndCharacterIdAndContentStartingWith(
+            Long roomId, Long characterId, String contentPrefix);
+
     // количество непрочитанных сообщений в комнате
     // (сообщения после определённого времени)
     long countByRoomIdAndIsDeletedFalse(Long roomId);
