@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
+import java.util.Set;
 
 interface SocialRepository extends JpaRepository<Friendship, Long> {
     interface PersonRow {
@@ -26,6 +28,14 @@ interface SocialRepository extends JpaRepository<Friendship, Long> {
             WHERE f.accepted AND (f.first.id = :viewer OR f.second.id = :viewer)
             """)
     List<ChatUser> acceptedContacts(long viewer);
+
+    @Query("""
+            SELECT CASE WHEN f.first.id = :viewer THEN f.second.id ELSE f.first.id END
+            FROM Friendship f WHERE f.accepted AND
+              ((f.first.id = :viewer AND f.second.id IN :contacts)
+                OR (f.second.id = :viewer AND f.first.id IN :contacts))
+            """)
+    Set<Long> acceptedAmong(long viewer, Collection<Long> contacts);
 
     @Query("""
             SELECT c.id AS id, c.characterName AS characterName, c.avatarUrl AS avatarUrl,

@@ -69,6 +69,14 @@ class JwtChannelInterceptorTest {
     }
 
     @Test
+    void rejectsDirectQueueOfAnotherCharacter() {
+        doThrow(new AccessDeniedException("Чужой персонаж"))
+                .when(chatUserService).assertCharacterOwnedBy("player", 42L);
+        assertThatThrownBy(() -> interceptor.preSend(subscribe("/user/queue/direct.42"), mock(MessageChannel.class)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void presenceDeliveryStopsWhenTheViewerLeavesTheLocation() {
         var delivery = new RoomDeliveryInterceptor(visitProvider);
         when(visitProvider.getObject()).thenReturn(visits);

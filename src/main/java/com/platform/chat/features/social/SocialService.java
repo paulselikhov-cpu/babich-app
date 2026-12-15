@@ -14,6 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -21,6 +22,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Collection;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -85,9 +88,9 @@ public class SocialService {
         if (viewer == target) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите другого персонажа");
         Pair pair = pair(viewer, target);
         // Обе стороны берут блокировки в одном порядке, включая случай, когда связи ещё нет.
-        ChatUser first = lockCharacter(pair.first());
-        ChatUser second = lockCharacter(pair.second());
-        verifyPair(first, second);
+        LockedPair locked = lockPair(pair);
+        ChatUser first = locked.first();
+        ChatUser second = locked.second();
         Friendship friendship = findFriendship(pair);
         Relationship current = relationship(friendship, viewer);
         boolean changed = switch (action) {
@@ -107,6 +110,28 @@ public class SocialService {
             case REMOVE -> remove(friendship, current, Relationship.FRIEND);
         };
         if (changed) events.publishEvent(new SocialSignals.RelationshipChanged(first, second));
+    }
+
+    public record LockedPair(ChatUser first, ChatUser second) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public LockedPair lockAcceptedPair(long viewer, long target) {
+        Pair pair = pair(viewer, target);
+        LockedPair locked = lockPair(pair);
+        require(relationship(findFriendship(pair), viewer), Relationship.FRIEND);
+        return locked;
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> acceptedAmong(long viewer, Collection<Long> contacts) {
+        return contacts.isEmpty() ? Set.of() : friendships.acceptedAmong(viewer, contacts);
+    }
+
+    private LockedPair lockPair(Pair pair) {
+        ChatUser first = lockCharacter(pair.first());
+        ChatUser second = lockCharacter(pair.second());
+        verifyPair(first, second);
+        return new LockedPair(first, second);
     }
 
     @Transactional(readOnly = true)

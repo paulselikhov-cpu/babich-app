@@ -42,7 +42,7 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     private static final Pattern NOTIFICATION_TOPIC =
             Pattern.compile("^/user/queue/notifications\\.(\\d+)$");
     private static final Pattern UNREAD_TOPIC =
-            Pattern.compile("^/user/queue/(?:unread-updates|chat-acks|social)\\.(\\d+)$");
+            Pattern.compile("^/user/queue/(?:unread-updates|chat-acks|social|direct)\\.(\\d+)$");
     private static final Pattern DESTINATION_PATTERN_SYNTAX =
             Pattern.compile("[*?{}]");
 

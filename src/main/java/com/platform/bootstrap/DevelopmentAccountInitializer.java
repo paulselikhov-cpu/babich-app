@@ -28,6 +28,7 @@ import com.platform.chat.engines.chatRoom.service.MessageService;
 import com.platform.chat.engines.application.enums.ApplicationType;
 import com.platform.chat.engines.application.service.ApplicationService;
 import com.platform.chat.features.social.SocialService;
+import com.platform.chat.features.direct.DirectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -38,6 +39,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import java.util.UUID;
 
 @Component
 @Profile("!prod")
@@ -71,6 +73,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private final PasswordEncoder passwordEncoder;
     private final ApplicationService applications;
     private final SocialService social;
+    private final DirectService direct;
     private final PlaceRepository places;
     private final MapLayoutCatalog map;
 
@@ -131,6 +134,11 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         ChatUser second = ensureSocialCharacter(central, "social-two", "Ирина", password);
         social.change(first.getUsername(), first.getId(), second.getId(), SocialService.Action.REQUEST);
         social.change(second.getUsername(), second.getId(), first.getId(), SocialService.Action.ACCEPT);
+        long conversation = direct.open(first.getUsername(), first.getId(), second.getId()).id();
+        direct.send(first.getUsername(), first.getId(), conversation,
+                UUID.fromString("e64385d5-8238-43ef-ac20-6550c980bc53"), "[DEV TEST] Привет, Ирина!");
+        direct.send(second.getUsername(), second.getId(), conversation,
+                UUID.fromString("a6bc240e-39c1-4f33-a58d-b624c0a7a370"), "[DEV TEST] Привет, Леонид!");
 
         District other = districtRepository.findByCode("DEV_SOCIAL").orElseGet(() -> {
             var district = new District();
