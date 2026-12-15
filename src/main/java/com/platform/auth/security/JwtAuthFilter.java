@@ -1,6 +1,7 @@
 package com.platform.auth.security;
 
 import com.platform.auth.service.JwtService;
+import io.jsonwebtoken.JwtException;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import lombok.RequiredArgsConstructor;
@@ -36,28 +37,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         }
 
         String token = authHeader.substring(7);
-        // Сам токен в лог не пишем (даже часть) — только признак и длину:
-        // JWT даёт доступ к аккаунту, а логи уходят в файлы/агрегаторы.
-        log.debug("Bearer-токен получен: длина={}, метод={} {}", token.length(),
-                request.getMethod(), request.getRequestURI());
-        log.debug("Token valid: {}", jwtService.isTokenValid(token));
-
-        if (jwtService.isTokenValid(token)) {
+        try {
             String username = jwtService.extractUsername(token);
-            log.debug("Username from token: {}", username);
-            try {
-                var userDetails = userDetailsService.loadUserByUsername(username);
-                var authToken = new UsernamePasswordAuthenticationToken(
-                        userDetails, null, userDetails.getAuthorities()
-                );
-                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authToken);
-            } catch (UsernameNotFoundException e) {
-                log.warn("User '{}' not found in DB (token valid but user deleted), clearing security context", username);
-                SecurityContextHolder.clearContext();
-            }
-        } else {
-            log.warn("Token is NOT valid for request: {}", request.getRequestURI());
+            var userDetails = userDetailsService.loadUserByUsername(username);
+            var authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+            authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+            SecurityContextHolder.getContext().setAuthentication(authToken);
+        } catch (JwtException | IllegalArgumentException | UsernameNotFoundException e) {
+            SecurityContextHolder.clearContext();
+            log.debug("Bearer authentication rejected for {}", request.getRequestURI());
         }
 
         filterChain.doFilter(request, response);

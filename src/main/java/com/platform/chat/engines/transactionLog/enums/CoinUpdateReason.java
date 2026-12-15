@@ -17,6 +17,7 @@ public enum CoinUpdateReason {
     WORK_SHIFT,             // заработок за смену/тап-фарм (профессия)
     BUY_FIRST_LOCATION,     // списание за покупку первой локации
     LOCATION_CREATE,        // списание за создание платной локации через REST
+    BUILDING_PURCHASE,
     LOCATION_EXTEND_ROOM,   // списание за добавление кастомной комнаты
     GANG_TRIBUTE,           // зарплата участнику группировки из общака
     GANG_TREASURY_INCOME,   // пополнение общака группировки (кража, эскорт и т.д.)

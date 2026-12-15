@@ -9,6 +9,7 @@ import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.district.service.DistrictMapChanges;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.entity.LocationUser;
@@ -18,15 +19,27 @@ import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationTemplateRepository;
 import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.port.RoomContentCleaner;
 import com.platform.chat.domain.room.repository.RoomReadStatusRepository;
 import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.worldMap.MapLayoutCatalog;
+import com.platform.chat.domain.worldMap.Building;
+import com.platform.chat.domain.worldMap.BuildingRepository;
+import com.platform.chat.domain.worldMap.BuildingService;
+import com.platform.chat.domain.worldMap.Place;
+import com.platform.chat.domain.worldMap.PlaceRepository;
+import com.platform.chat.domain.worldMap.Unit;
+import com.platform.chat.domain.worldMap.UnitRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -57,6 +70,13 @@ public class LocationService {
     private final DistrictRepository districtRepository;
     private final LocationPaymentPort locationPaymentPort;
     private final WalletRepository walletRepository;
+    private final PlaceRepository placeRepository;
+    private final MapLayoutCatalog mapLayout;
+    private final BuildingRepository buildingRepository;
+    private final BuildingService buildingService;
+    private final UnitRepository unitRepository;
+    private final ApplicationEventPublisher events;
+    private final DistrictMapChanges mapChanges;
 
     /**
      * Получить все публичные пользовательские локации.
@@ -196,11 +216,21 @@ public class LocationService {
         ChatUser character = requireCharacter(characterId);
         assertSameDistrict(location, character);
         requireOpenSystemLocation(location);
-        if (location.getType() != LocationType.SYSTEM
-                && Boolean.FALSE.equals(location.getIsPublic())
+        if (requiresMembership(location)
                 && locationUserRepository.findByLocationIdAndCharacterId(locationId, characterId).isEmpty()) {
             throw new AccessDeniedException("Доступ к приватной локации запрещён");
         }
+    }
+
+    public boolean requiresMembership(Location location) {
+        return location.getType() != LocationType.SYSTEM && Boolean.FALSE.equals(location.getIsPublic());
+    }
+
+    public boolean hasAccess(Location location, Long characterId, Long districtId) {
+        return districtId.equals(location.getDistrict().getId())
+                && (location.getType() != LocationType.SYSTEM || location.isOpen())
+                && (!requiresMembership(location)
+                    || locationUserRepository.findByLocationIdAndCharacterId(location.getId(), characterId).isPresent());
     }
 
     @Transactional(readOnly = true)
@@ -335,12 +365,62 @@ public class LocationService {
      * Если что-то упало — откатываем всё назад.
      */
     @Transactional
-    public Location createLocation(Long templateId,
+    public Location createPurchasedLocation(Long templateId,
                                    Long characterId,
+                                   Long placeId,
+                                   Unit unit,
                                    String code,
                                    String name,
                                    String description,
-                                   Boolean isPublic) {
+                                   Boolean isPublic,
+                                   LocationType type) {
+        return createLocation(new Creation(templateId, characterId, code, name, description, isPublic, type),
+                placeId, unit);
+    }
+
+    @Transactional
+    public Location createDevelopmentHome(Long templateId, Long characterId, String code, String description) {
+        ChatUser character = requireCharacter(characterId);
+        Place place = placeRepository.findByDistrictIdAndLayoutKey(character.getDistrictId(), mapLayout.layout().homeKey())
+                .orElseThrow(() -> new IllegalStateException("Development home plot is missing"));
+        place = placeRepository.lockInDistrict(place.getId(), character.getDistrictId()).orElseThrow();
+        var existing = locationRepository.findByDistrictIdAndCode(character.getDistrictId(), code);
+        if (existing.isPresent()) return existing.get();
+        if (buildingRepository.findByPlaceId(place.getId()).isPresent()) {
+            var unit = unitRepository.findByPlaceIdAndEntranceNumberAndNumber(place.getId(), 1, 1)
+                    .orElseThrow(() -> new IllegalStateException("Development home unit is missing"));
+            return createLocation(new Creation(templateId, characterId, code, code, description, false, LocationType.DEFAULT),
+                    place.getId(), unit);
+        }
+        List<Unit> slots = buildingService.createDirectory(place, characterId, 9, 2, 3, true);
+        var home = createLocation(new Creation(templateId, characterId, code, code, description, false, LocationType.DEFAULT),
+                place.getId(), slots.get(0));
+        createLocation(new Creation(templateId, characterId, "AURORA_COMMON", "Соседская гостиная", null, true, LocationType.DEFAULT),
+                place.getId(), slots.get(1));
+        createLocation(new Creation(templateId, characterId, "AURORA_CAFE", "Кафе «Аврора»", null, true, LocationType.BUSINESS),
+                place.getId(), slots.get(3));
+        return home;
+    }
+
+    @Transactional
+    public void createDevelopmentNeighbor(Long templateId, Long characterId) {
+        ChatUser character = requireCharacter(characterId);
+        String code = "AURORA_NEIGHBOR";
+        if (locationRepository.existsByDistrictIdAndCode(character.getDistrictId(), code)) return;
+        Place place = placeRepository.findByDistrictIdAndLayoutKey(character.getDistrictId(), mapLayout.layout().homeKey())
+                .orElseThrow(() -> new IllegalStateException("Development house plot is missing"));
+        var unit = unitRepository.findByPlaceIdAndEntranceNumberAndNumber(place.getId(), 2, 2)
+                .orElseThrow(() -> new IllegalStateException("Development neighbor unit is missing"));
+        createLocation(new Creation(templateId, characterId, code, "Квартира Лены", null, false, LocationType.DEFAULT),
+                place.getId(), unit);
+    }
+
+    private record Creation(Long templateId, Long characterId, String code, String name, String description,
+                            Boolean isPublic, LocationType type) {}
+
+    private Location createLocation(Creation request, Long placeId, Unit reservedUnit) {
+        Long templateId = request.templateId();
+        Long characterId = request.characterId();
         // шаг 1: получаем шаблон
         LocationTemplate template = locationTemplateRepository.findById(templateId)
                 .orElseThrow(() -> new RuntimeException(
@@ -368,16 +448,24 @@ public class LocationService {
                 .orElseThrow(() -> new RuntimeException(
                         "Район персонажа не найден: " + character.getDistrictId()
                 ));
+        Place place = placeRepository.lockInDistrict(placeId, district.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
+        var plot = mapLayout.plot(place.getLayoutKey());
+        if (plot == null || plot.systemCode() != null || mapLayout.minimumLevel(plot) > district.getDistrictLevel() || (reservedUnit == null
+                && (plot.building() != null || buildingRepository.findByPlaceId(placeId).isPresent()
+                        || locationRepository.existsByPlaceId(placeId)))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Участок недоступен");
+        }
 
-        String normalizedCode = normalizeLocationCode(code);
+        String normalizedCode = normalizeLocationCode(request.code());
 
         if (SystemLocationCode.isReserved(normalizedCode)) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Код «" + normalizedCode + "» зарезервирован за системной локацией"
             );
         }
         if (locationRepository.existsByDistrictIdAndCode(district.getId(), normalizedCode)) {
-            throw new RuntimeException(
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Код «" + normalizedCode + "» уже занят в этом районе"
             );
         }
@@ -387,13 +475,13 @@ public class LocationService {
         location.setTemplate(template);
         location.setOwner(character);
         location.setDistrict(district);
+        location.setPlace(place);
+        location.setUnit(reservedUnit == null ? buildingService.createDirect(place, characterId) : reservedUnit);
         location.setCode(normalizedCode);
-        location.setName(name);
-        location.setDescription(description);
-        location.setIsPublic(isPublic);
-        // Пользовательская локация: пока всем ставим HOME (жилая).
-        // Механизм выбора бизнес-локации (LocationType.BUSINESS) появится позже.
-        location.setType(LocationType.DEFAULT);
+        location.setName(request.name());
+        location.setDescription(request.description());
+        location.setIsPublic(request.isPublic());
+        location.setType(request.type());
         location.setWallet(Wallet.locationWallet());
         location.setInviteCode(generateUniqueInviteCode());
 
@@ -644,6 +732,10 @@ public class LocationService {
         }
 
         locationUserRepository.delete(member);
+        if (requiresMembership(member.getLocation())) {
+            events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, characterId));
+            mapChanges.changed(member.getLocation().getDistrict().getId());
+        }
     }
 
     /**
@@ -660,6 +752,11 @@ public class LocationService {
         if (member.getRole() != LocationUserRole.OWNER) {
             throw new RuntimeException("Только владелец может удалить локацию");
         }
+
+        var location = member.getLocation();
+        placeRepository.lockInDistrict(location.getPlace().getId(), location.getDistrict().getId())
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        if (!locationRepository.existsById(locationId)) throw new LocationNotFoundException(locationId);
 
         // 1. Получаем все комнаты локации
         List<Room> rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
@@ -685,6 +782,14 @@ public class LocationService {
         }
 
         // 6. Удаляем саму локацию
+        Unit unit = member.getLocation().getUnit();
+        Building building = unit == null ? null : unit.getEntrance().getBuilding();
         locationRepository.deleteById(locationId);
+        events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, null));
+        mapChanges.changed(member.getLocation().getDistrict().getId());
+        if (building != null && building.getMode() == Building.Mode.DIRECT) {
+            locationRepository.flush();
+            buildingRepository.delete(building);
+        }
     }
 }

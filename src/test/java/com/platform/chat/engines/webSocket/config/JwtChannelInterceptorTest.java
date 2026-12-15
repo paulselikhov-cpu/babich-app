@@ -1,26 +1,32 @@
 package com.platform.chat.engines.webSocket.config;
 
 import com.platform.auth.service.JwtService;
+import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.location.service.LocationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessagingException;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UserDetailsService;
 
 import java.security.Principal;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class JwtChannelInterceptorTest {
@@ -33,6 +39,12 @@ class JwtChannelInterceptorTest {
     private LocationService locationService;
     @Mock
     private ChatUserService chatUserService;
+    @Mock
+    private LocationVisitPolicy visits;
+    @Mock
+    private RoomDeliveryInterceptor roomDelivery;
+    @Mock
+    private ObjectProvider<LocationVisitPolicy> visitProvider;
 
     @InjectMocks
     private JwtChannelInterceptor interceptor;
@@ -47,16 +59,53 @@ class JwtChannelInterceptorTest {
         assertPatternSubscriptionRejected("/user/queue/notifications.{characterId}");
     }
 
+    @Test
+    void deniesRoomSubscriptionWithoutActiveVisit() {
+        ChatUser character = new ChatUser();
+        character.setId(7L);
+        when(locationService.getRoomDistrictId(9L)).thenReturn(2L);
+        when(chatUserService.getChatUserByUserNameAndDistrict("player", 2L)).thenReturn(character);
+        when(visits.requireRoom(7L, 9L)).thenThrow(new AccessDeniedException("Нужно войти в комнату"));
+
+        assertThatThrownBy(() -> interceptor.preSend(subscribe("/topic/room.9"), mock(MessageChannel.class)))
+                .isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(roomDelivery);
+    }
+
+    @Test
+    void renewingTypingSubscriptionDoesNotRenewOldRoomSubscription() {
+        var delivery = new RoomDeliveryInterceptor(visitProvider);
+        when(visitProvider.getObject()).thenReturn(visits);
+        when(visits.canDeliverRoom(7L, 9L, 3L)).thenReturn(false);
+        when(visits.canDeliverRoom(7L, 9L, 5L)).thenReturn(true);
+        delivery.allow("phone", "old", "/topic/room.9", 9L, 7L, 3L);
+        delivery.allow("phone", "new", "/topic/typing.9", 9L, 7L, 5L);
+
+        assertThat(delivery.preSend(outbound("old", "/topic/room.9"), null)).isNull();
+        assertThat(delivery.preSend(outbound("new", "/topic/typing.9"), null)).isNotNull();
+        delivery.unsubscribe("phone", "new");
+        assertThat(delivery.preSend(outbound("new", "/topic/typing.9"), null)).isNull();
+    }
+
     private void assertPatternSubscriptionRejected(String destination) {
+        assertThatThrownBy(() -> interceptor.preSend(subscribe(destination), mock(MessageChannel.class)))
+                .isInstanceOf(MessagingException.class)
+                .hasMessageContaining("шаблонные destination");
+        verifyNoInteractions(locationService, chatUserService);
+    }
+
+    private Message<byte[]> subscribe(String destination) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
         accessor.setDestination(destination);
         accessor.setUser((Principal) () -> "player");
-        Message<byte[]> message = MessageBuilder.createMessage(
-                new byte[0], accessor.getMessageHeaders());
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
 
-        assertThatThrownBy(() -> interceptor.preSend(message, mock(MessageChannel.class)))
-                .isInstanceOf(MessagingException.class)
-                .hasMessageContaining("шаблонным destination");
-        verifyNoInteractions(locationService, chatUserService);
+    private Message<byte[]> outbound(String subscriptionId, String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.MESSAGE);
+        accessor.setDestination(destination);
+        accessor.setSessionId("phone");
+        accessor.setSubscriptionId(subscriptionId);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 }

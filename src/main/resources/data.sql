@@ -1,3 +1,7 @@
+INSERT INTO world_instance (id, world_id)
+VALUES (1, gen_random_uuid())
+ON CONFLICT (id) DO NOTHING;
+
 -- ===================================
 -- Шаблоны локаций (начальные данные)
 -- ON CONFLICT DO NOTHING = если запись уже есть — пропустить
@@ -96,9 +100,38 @@ FROM location_templates WHERE code = 'PRIVATE_HOUSE'
 -- ===================================
 -- Дефолтный район
 -- ===================================
+INSERT INTO location_templates (code, name, description, price_coin, is_extendable, extend_price_coin)
+SELECT 'BUSINESS_KIOSK', 'Киоск', 'Торговое помещение', price_coin, false, null
+FROM location_templates WHERE code = 'PRIVATE_HOUSE'
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO template_rooms (template_id, name, description, order_index, code)
+SELECT t.id, 'Торговый зал', 'Основная комната киоска', 1, 'DEFAULT'
+FROM location_templates t WHERE t.code = 'BUSINESS_KIOSK'
+  AND NOT EXISTS (SELECT 1 FROM template_rooms r WHERE r.template_id = t.id AND r.order_index = 1);
+
 INSERT INTO districts (code, name, description, district_xp, district_level, mayor_activity_percent)
 VALUES ('CENTRAL', 'Центральный район', 'Первый район города с полным набором системных локаций', 0, 1, 100)
     ON CONFLICT (code) DO NOTHING;
+
+-- Адреса системных локаций из планировки aurora-v1.json.
+INSERT INTO world_places (district_id, layout_key)
+SELECT d.id, p.layout_key FROM districts d CROSS JOIN (VALUES
+    ('aurora/ring/0/0'),
+    ('aurora/ring/0/2'),
+    ('aurora/ring/0/4'),
+    ('aurora/ring/0/7'),
+    ('aurora/ring/1/1'),
+    ('aurora/ring/1/8'),
+    ('aurora/ring/1/12'),
+    ('aurora/center/square')
+) AS p(layout_key)
+WHERE d.code = 'CENTRAL'
+ON CONFLICT (district_id, layout_key) DO NOTHING;
+
+ALTER TABLE locations DROP CONSTRAINT IF EXISTS fk_location_place_district;
+ALTER TABLE locations ADD CONSTRAINT fk_location_place_district
+    FOREIGN KEY (district_id, place_id) REFERENCES world_places (district_id, id);
 
 -- ===================================
 -- Системные локации: type = 'SYSTEM', конкретный вид — в колонке code.
@@ -116,9 +149,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'CITY_HALL', 'SYSTEM', 'Мэрия', 'Управление районом. Здесь решаются все административные вопросы.', FALSE, TRUE, NOW(), 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'CITY_HALL', 'SYSTEM', 'Мэрия', 'Управление районом. Здесь решаются все административные вопросы.', FALSE, TRUE, NOW(), 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/0/7'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'CITY_HALL');
 
@@ -132,9 +167,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь бомжи могут переночевать в комнате "Тёплые трубы".', FALSE, TRUE, NOW(), 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь бомжи могут переночевать в комнате "Тёплые трубы".', FALSE, TRUE, NOW(), 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/center/square'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'LENIN_SQUARE');
 
@@ -148,9 +185,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'POLICE_STATION', 'SYSTEM', 'Полицейский участок', 'База civic_role. Сюда обращаются по вопросам правопорядка.', FALSE, FALSE, NULL, 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'POLICE_STATION', 'SYSTEM', 'Полицейский участок', 'База civic_role. Сюда обращаются по вопросам правопорядка.', FALSE, FALSE, NULL, 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/0/0'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'POLICE_STATION');
 
@@ -164,9 +203,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'PRISON', 'SYSTEM', 'Тюрьма', 'Место временного содержания нарушителей.', FALSE, FALSE, NULL, 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'PRISON', 'SYSTEM', 'Тюрьма', 'Место временного содержания нарушителей.', FALSE, FALSE, NULL, 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/1/1'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'PRISON');
 
@@ -180,9 +221,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'BANK', 'SYSTEM', 'Банк', 'Системная локация. Директор назначается мэрией. Вклады, ипотека и другие финансовые услуги.', FALSE, FALSE, NULL, 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'BANK', 'SYSTEM', 'Банк', 'Системная локация. Директор назначается мэрией. Вклады, ипотека и другие финансовые услуги.', FALSE, FALSE, NULL, 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/0/2'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'BANK');
 
@@ -196,9 +239,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'WAREHOUSE', 'SYSTEM', 'Склад', 'Склад товаров района. Доступен жителям после открытия мэром.', FALSE, FALSE, NULL, 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'WAREHOUSE', 'SYSTEM', 'Склад', 'Склад товаров района. Доступен жителям после открытия мэром.', FALSE, FALSE, NULL, 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/1/12'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'WAREHOUSE');
 
@@ -212,9 +257,11 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин района', FALSE, FALSE, NULL, 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин района', FALSE, FALSE, NULL, 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/0/4'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'GENERAL_MARKET');
 
@@ -228,11 +275,45 @@ WITH new_wallet AS (
     )
     RETURNING id
 )
-INSERT INTO locations (district_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, w.id, 'REAL_ESTATE_MARKET', 'SYSTEM', 'Рынок недвижимости', 'Купля-продажа локаций. Владелец назначается мэрией и берёт комиссию со сделок.', FALSE, FALSE, NULL, 0, NOW()
-FROM districts d CROSS JOIN new_wallet w
+INSERT INTO locations (district_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
+SELECT d.id, p.id, w.id, 'REAL_ESTATE_MARKET', 'SYSTEM', 'Рынок недвижимости', 'Купля-продажа локаций. Владелец назначается мэрией и берёт комиссию со сделок.', FALSE, FALSE, NULL, 0, NOW()
+FROM districts d
+JOIN world_places p ON p.district_id = d.id AND p.layout_key = 'aurora/ring/1/8'
+CROSS JOIN new_wallet w
 WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.district_id = d.id AND l.code = 'REAL_ESTATE_MARKET');
+
+-- ===================================
+-- Прямые входы для системных зданий
+-- ===================================
+INSERT INTO world_buildings (place_id, mode, floors)
+SELECT place_id, 'DIRECT', 1 FROM locations
+WHERE type = 'SYSTEM' AND code <> 'LENIN_SQUARE'
+ON CONFLICT (place_id) DO NOTHING;
+
+INSERT INTO world_entrances (building_id, place_id, entrance_number)
+SELECT id, place_id, 1 FROM world_buildings WHERE mode = 'DIRECT'
+ON CONFLICT (building_id, entrance_number) DO NOTHING;
+
+INSERT INTO world_units (entrance_id, place_id, unit_number, listed)
+SELECT e.id, e.place_id, 1, FALSE FROM world_entrances e
+JOIN world_buildings b ON b.id = e.building_id WHERE b.mode = 'DIRECT'
+ON CONFLICT (entrance_id, unit_number) DO NOTHING;
+
+UPDATE locations l SET unit_id = u.id FROM world_units u
+JOIN world_entrances e ON e.id = u.entrance_id
+JOIN world_buildings b ON b.id = e.building_id
+WHERE l.place_id = u.place_id AND b.mode = 'DIRECT' AND l.type = 'SYSTEM' AND l.unit_id IS NULL;
+
+ALTER TABLE world_entrances DROP CONSTRAINT IF EXISTS fk_entrance_building_place;
+ALTER TABLE world_entrances ADD CONSTRAINT fk_entrance_building_place
+    FOREIGN KEY (building_id, place_id) REFERENCES world_buildings (id, place_id) ON DELETE CASCADE;
+ALTER TABLE world_units DROP CONSTRAINT IF EXISTS fk_unit_entrance_place;
+ALTER TABLE world_units ADD CONSTRAINT fk_unit_entrance_place
+    FOREIGN KEY (entrance_id, place_id) REFERENCES world_entrances (id, place_id) ON DELETE CASCADE;
+ALTER TABLE locations DROP CONSTRAINT IF EXISTS fk_location_unit_place;
+ALTER TABLE locations ADD CONSTRAINT fk_location_unit_place
+    FOREIGN KEY (unit_id, place_id) REFERENCES world_units (id, place_id);
 
 -- ===================================
 -- Комнаты для системных локаций

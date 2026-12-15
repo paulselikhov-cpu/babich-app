@@ -1,241 +1,173 @@
 package com.platform.chat.engines.chatRoom.service;
 
-import com.platform.chat.engines.chatRoom.repository.OnlineSessionRepository;
+import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
+import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.engines.chatRoom.dto.OnlineSessionsCountResponse;
 import com.platform.chat.engines.chatRoom.dto.OnlineSessionsResponse;
+import com.platform.chat.engines.chatRoom.entity.AppPresence;
 import com.platform.chat.engines.chatRoom.entity.OnlineSession;
+import com.platform.chat.engines.chatRoom.repository.AppPresenceRepository;
+import com.platform.chat.engines.chatRoom.repository.OnlineSessionRepository;
 import com.platform.chat.engines.scheduledCheck.models.TickHandler;
-
-import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.location.entity.Location;
-import com.platform.chat.domain.location.repository.LocationRepository;
-import com.platform.chat.domain.location.service.LocationService;
-import com.platform.chat.domain.room.entity.Room;
-import com.platform.chat.domain.room.repository.RoomRepository;
-
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.PathVariable;
-import java.util.HashMap;
-import java.util.Map;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import java.time.LocalDateTime;
-import java.util.List;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OnlineSessionService implements TickHandler {
+    private static final long TIMEOUT_SECONDS = 45;
+    private final AppPresenceRepository connections;
+    private final OnlineSessionRepository presence;
+    private final ChatUserRepository characters;
+    private final LocationRepository locations;
+    private final RoomRepository rooms;
+    private final LocationVisitPolicy visits;
+    private final SimpMessagingTemplate messaging;
+    private final AtomicLong revisions = new AtomicLong();
 
-    private final OnlineSessionRepository onlineSessionRepository;
-    private final ChatUserRepository chatUserRepository;
-    private final LocationRepository locationRepository;
-    private final LocationService locationService;
-    private final RoomRepository roomRepository;
-    private final SimpMessagingTemplate messagingTemplate;
+    public record PresenceSnapshot(long version, List<OnlineSessionsResponse> occupants) {}
 
-    // держим с запасом ~4.5x от интервала heartbeat клиента (10 сек) —
-    // не хотим ложно разлогинивать из-за пары пропущенных пакетов при лаге сети
-    private static final long HEARTBEAT_TIMEOUT_SECONDS = 45;
-
-
-    /**
-     * Очистка протухшего presence при старте.
-     *
-     * <p>Инициализация через {@code @EventListener(ApplicationReadyEvent)} —
-     * на этом этапе AOP-прокси бина уже создан, поэтому {@code @Transactional}
-     * открывает транзакцию штатно. В {@code @PostConstruct} прокси ещё нет,
-     * и вызов шёл на «сырой» объект ({@code TransactionRequiredException}).</p>
-     */
-    @EventListener(ApplicationReadyEvent.class)
     @Transactional
-    public void clearStalePresenceOnStartup() {
-        onlineSessionRepository.deleteAllPresences();
-        log.info("Очищены все presence-записи после рестарта сервера");
-    }
-
-    /**
-     * Главный метод: персонаж вошёл в комнату.
-     * Вызывается только по явному клику пользователя на конкретную комнату —
-     * автовыбора дефолтной комнаты при входе в локацию больше нет (см. leaveRoom
-     * для симметричного явного выхода).
-     * Делает 2 вещи одним вызовом:
-     *  1) обновляет/создаёт единственную presence-запись персонажа;
-     *  2) рассылает presence-событие всем, кто смотрит на эту локацию.
-     *
-     * <p>Отметку «прочитано» этот метод НЕ делает (вход в комнату сам по себе
-     * её не двигает): её обновляют {@code MessageService.getHistoryAndMarkRead}
-     * (загрузка истории при открытии комнаты) и STOMP {@code /chat.read}.</p>
-     */
-    @Transactional
-    public void enterRoom(String sessionId, Long characterId, Long locationId, Long roomId) {
-        ChatUser character = chatUserRepository.findById(characterId)
-                .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден: " + characterId));
-        Location location = locationRepository.findById(locationId)
-                .orElseThrow(() -> new IllegalArgumentException("Локация не найдена: " + locationId));
-        Room room = roomRepository.findById(roomId)
-                .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
-        locationService.assertRoomBelongsToLocation(roomId, locationId, characterId);
-
-        OnlineSession presence = onlineSessionRepository.findByCharacterId(characterId)
-                .orElseGet(OnlineSession::new);
-
-        Long previousLocationId = presence.getLocation() != null ? presence.getLocation().getId() : null;
-        // ключевой момент: смена комнаты внутри той же локации — это НЕ вход в новую локацию
-        boolean enteringNewLocation = !locationId.equals(previousLocationId);
-
-        presence.setSessionId(sessionId);
-        presence.setCharacter(character);
-        presence.setCharacterId(character.getId());
-        presence.setLocation(location);
-        presence.setRoom(room);
-        presence.setLastHeartbeatAt(LocalDateTime.now());
-        onlineSessionRepository.save(presence);
-
-        // детальное событие — шлём ВСЕГДА, участники локации должны видеть смену комнаты
-        broadcastPresenceDetail(locationId, characterId, true, roomId);
-
-        // счётчик обновляем только при реальном входе в локацию, не при смене комнаты внутри неё
-        if (enteringNewLocation) {
-            broadcastPresenceCount(locationId, true);
-        }
-
-        // ушёл из прошлой локации целиком — гасим и там, и там
-        if (previousLocationId != null && enteringNewLocation) {
-            broadcastPresenceDetail(previousLocationId, characterId, false, null);
-            broadcastPresenceCount(previousLocationId, false);
+    public void heartbeat(String sessionId, Long characterId, UUID registrationId, long sequence, boolean active) {
+        if (sessionId == null || sequence <= 0) return;
+        Instant now = Instant.now();
+        var session = lockOrInitialize(sessionId, now);
+        if (session.isClosed() || sequence <= session.getSequence()) return;
+        Long previousCharacter = session.getCharacterId();
+        boolean wasActive = session.getExpiresAt().isAfter(now);
+        Instant expiresAt = active ? now.plusSeconds(TIMEOUT_SECONDS) : now;
+        session.renew(characterId, registrationId, sequence, expiresAt);
+        if (!characterId.equals(previousCharacter)) {
+            var affected = new TreeSet<Long>();
+            affected.add(characterId);
+            if (previousCharacter != null) affected.add(previousCharacter);
+            affected.forEach(id -> reconcile(id, now));
+        } else if (!active || !wasActive) {
+            reconcile(characterId, now);
         }
     }
 
-    /** Heartbeat от клиента (раз в 10 сек) — просто продлевает "жизнь" сессии. */
-    @Transactional
-    public void heartbeat(String sessionId) {
-        int updated = onlineSessionRepository.touchHeartbeat(sessionId, LocalDateTime.now());
-        if (updated == 0) {
-            // не ошибка — просто эта сессия уже "перехвачена" другой вкладкой
-            // того же персонажа, её heartbeat больше никого не продлевает
-            log.debug("Heartbeat от сессии {} проигнорирован — presence уже перезахвачен", sessionId);
-        }
-    }
-
-    /**
-     * Быстрый путь дисконнекта — явное закрытие вкладки / разрыв соединения.
-     */
     @Transactional
     public void handleDisconnect(String sessionId) {
-        onlineSessionRepository.findBySessionId(sessionId).ifPresent(presence -> {
-            // защита от гонки двух вкладок: если у персонажа уже открыта вторая
-            // вкладка, она успела перезаписать sessionId в этой же строке через
-            // enterRoom. Тогда findBySessionId(старый_sessionId) ничего не найдёт —
-            // и это правильно, мы не должны сносить presence второй вкладки.
-            Long locationId = presence.getLocation().getId();
-            Long characterId = presence.getCharacter().getId();
+        Instant now = Instant.now();
+        var session = lockOrInitialize(sessionId, now);
+        if (session.isClosed()) return;
+        session.close(now);
+        if (session.getCharacterId() != null) reconcile(session.getCharacterId(), now);
+    }
 
-            onlineSessionRepository.deleteBySessionId(sessionId);
-            broadcastPresenceDetail(locationId, characterId, false, null);
-            broadcastPresenceCount(locationId, false);
+    private AppPresence lockOrInitialize(String sessionId, Instant now) {
+        return connections.lockSession(sessionId).orElseGet(() -> {
+            connections.initializeSession(sessionId, now);
+            return connections.lockSession(sessionId).orElseThrow();
         });
     }
 
-    /**
-     * Backstop для "тихого" обрыва: сеть упала, процесс убит, ноутбук уснул —
-     * close-фрейм в этих случаях никогда не приходит. TickHandler: ищем
-     * сессии без heartbeat дольше таймаута и чистим их.
-     *
-     * Диспетчеризуется единым SchedulerGateway (контракт: fixedDelay, а не
-     * fixedRate — fixedRate планирует следующий запуск от начала предыдущего
-     * и при скачке системных часов (NTP/clock leap) компенсирует
-     * "накопившиеся" запуски лавиной вызовов).
-     */
     @Override
     @Transactional
     public void onTick() {
-        LocalDateTime threshold = LocalDateTime.now().minusSeconds(HEARTBEAT_TIMEOUT_SECONDS);
-        var stale = onlineSessionRepository.findByLastHeartbeatAtBefore(threshold);
-        if (stale.isEmpty()) return;
-
-        for (OnlineSession presence : stale) {
-            Long locationId = presence.getLocation().getId();
-            Long characterId = presence.getCharacter().getId();
-            onlineSessionRepository.delete(presence);
-            broadcastPresenceDetail(locationId, characterId, false, null);
-            broadcastPresenceCount(locationId, false);
+        Instant now = Instant.now();
+        Set<Long> affected = new TreeSet<>();
+        for (var sessionId : connections.findExpiredSessionIds(now)) {
+            connections.lockSession(sessionId)
+                    .filter(current -> !current.getExpiresAt().isAfter(now))
+                    .ifPresent(current -> {
+                        if (current.getCharacterId() != null) affected.add(current.getCharacterId());
+                        if (current.getExpiresAt().isBefore(now.minusSeconds(TIMEOUT_SECONDS))) connections.delete(current);
+                    });
         }
-        log.info("Очищено {} протухших presence-сессий по heartbeat-таймауту", stale.size());
+        connections.flush();
+        affected.forEach(id -> reconcile(id, now));
     }
 
-    /**
-     * Интервал срабатывания — 15 секунд.
-     */
-    @Override
-    public long intervalMillis() {
-        return 15_000L;
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void visitChanged(LocationVisitPolicy.VisitChanged event) {
+        reconcile(event.characterId(), Instant.now());
     }
 
-    // ─── рассылка событий подписчикам /topic/location.{id}.presence ───────────
-    private void broadcastPresenceDetail(Long locationId, Long characterId, boolean online, Long roomId) {
-        messagingTemplate.convertAndSend(
-                "/topic/location." + locationId + ".presence",
-                new OnlineSessionsResponse(characterId, online, roomId)
-        );
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void accessRevoked(LocationVisitPolicy.AccessRevoked event) {
+        if (event.characterId() != null) reconcile(event.characterId(), Instant.now());
     }
 
-    private void broadcastPresenceCount(Long locationId, boolean online) {
-        messagingTemplate.convertAndSend(
-                "/topic/location." + locationId + ".presence-counts",
-                new OnlineSessionsCountResponse(locationId, online)
-        );
+    private void reconcile(Long characterId, Instant now) {
+        var character = characters.findByIdForUpdate(characterId).orElse(null);
+        if (character == null) return;
+        var row = presence.findByCharacterId(characterId).orElse(null);
+        var visit = connections.existsByCharacterIdAndExpiresAtAfter(characterId, now) ? visits.currentVisit(characterId) : null;
+        Long oldLocation = row == null ? null : row.getLocation().getId();
+        Long oldRoom = row == null || row.getRoom() == null ? null : row.getRoom().getId();
+        Long newLocation = visit == null ? null : visit.locationId();
+        Long newRoom = visit == null ? null : visit.roomId();
+        if (Objects.equals(oldLocation, newLocation) && Objects.equals(oldRoom, newRoom)) return;
+
+        if (visit == null) {
+            if (row != null) presence.delete(row);
+        } else {
+            if (row == null) row = new OnlineSession();
+            row.setCharacterId(characterId);
+            row.setCharacter(character);
+            row.setLocation(locations.getReferenceById(visit.locationId()));
+            row.setRoom(visit.roomId() == null ? null : rooms.getReferenceById(visit.roomId()));
+            presence.save(row);
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                if (oldLocation != null && !oldLocation.equals(newLocation)) publish(oldLocation, characterId, false, null);
+                if (newLocation != null) publish(newLocation, characterId, true, newRoom);
+            }
+        });
     }
 
-    public long getOnlineCount(@PathVariable Long locationId) {
-        return onlineSessionRepository.countByLocationId(locationId);
+    private void publish(Long locationId, Long characterId, boolean online, Long roomId) {
+        long version = revisions.incrementAndGet();
+        messaging.convertAndSend("/topic/location." + locationId + ".presence",
+                new OnlineSessionsResponse(characterId, online, roomId, version));
+        messaging.convertAndSend("/topic/location." + locationId + ".presence-counts",
+                new OnlineSessionsCountResponse(locationId, presence.countByLocationId(locationId), version));
     }
 
-    public List<Long> getOnlineCharacterIds(@PathVariable Long locationId) {
-        return onlineSessionRepository.findCharacterIdsByLocationId(locationId);
+    @Transactional(readOnly = true)
+    public PresenceSnapshot snapshot(Long locationId) {
+        long version = revisions.get();
+        return new PresenceSnapshot(version, presence.findByLocationId(locationId).stream()
+                .map(row -> new OnlineSessionsResponse(row.getCharacterId(), true,
+                        row.getRoom() == null ? null : row.getRoom().getId(), version)).toList());
     }
 
-    //Получение активных пользователей для списка локаций в сайдбаре
+    public long getOnlineCount(Long locationId) {
+        return presence.countByLocationId(locationId);
+    }
+
+    public List<Long> getOnlineCharacterIds(Long locationId) {
+        return presence.findCharacterIdsByLocationId(locationId);
+    }
+
     public Map<Long, Long> getOnlineCounts(List<Long> locationIds) {
         if (locationIds.isEmpty()) return Map.of();
-
         Map<Long, Long> result = new HashMap<>();
-        locationIds.forEach(id -> result.put(id, 0L)); // локации без онлайна тоже должны быть в ответе с 0
-
-        onlineSessionRepository.countByLocationIdIn(locationIds)
-                .forEach(row -> result.put(row.getLocationId(), row.getCount()));
-
+        locationIds.forEach(id -> result.put(id, 0L));
+        presence.countByLocationIdIn(locationIds).forEach(row -> result.put(row.getLocationId(), row.getCount()));
         return result;
     }
 
-    /**
-     * Явный выход из комнаты — вызывается при уничтожении ChatArea на фронте
-     * (пользователь закрыл комнату/сменил локацию, не выбрав комнату в новой).
-     *
-     * Защита от гонки: если presence уже перезаписан свежим enterRoom (пользователь
-     * успел зайти в другую комнату быстрее, чем долетело уведомление о выходе из
-     * старой) — ничего не трогаем, это устаревшее событие про прошлое состояние.
-     */
-    @Transactional
-    public void leaveRoom(Long characterId, Long locationId, Long roomId) {
-        onlineSessionRepository.findByCharacterId(characterId).ifPresent(presence -> {
-            boolean isSameRoom = presence.getRoom() != null && presence.getRoom().getId().equals(roomId);
-            boolean isSameLocation = presence.getLocation() != null && presence.getLocation().getId().equals(locationId);
-
-            if (!isSameRoom || !isSameLocation) {
-                log.debug("leaveRoom для персонажа {} проигнорирован — presence уже перезахвачен", characterId);
-                return;
-            }
-
-            onlineSessionRepository.delete(presence);
-            broadcastPresenceDetail(locationId, characterId, false, null);
-            broadcastPresenceCount(locationId, false);
-        });
+    @Override
+    public long intervalMillis() {
+        return 5_000L;
     }
 }

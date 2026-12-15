@@ -22,6 +22,9 @@ import org.springframework.data.repository.query.Param;
 @Repository
 public interface LocationUserRepository extends JpaRepository<LocationUser, Long> {
 
+    @Query("SELECT lm.location.id FROM LocationUser lm WHERE lm.character.id = :characterId")
+    List<Long> findLocationIdsByCharacterId(@Param("characterId") Long characterId);
+
     // найти членство конкретного персонажа в конкретной локации
     // используется чтобы проверить — состоит ли персонаж в локации
     Optional<LocationUser> findByLocationIdAndCharacterId(

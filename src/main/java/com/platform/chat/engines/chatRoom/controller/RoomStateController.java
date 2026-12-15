@@ -2,6 +2,7 @@ package com.platform.chat.engines.chatRoom.controller;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.engines.chatRoom.service.OnlineSessionService;
 import com.platform.chat.engines.chatRoom.service.UnreadService;
 import com.platform.chat.engines.chatRoom.service.UnreadService.LocationUnreadSummary;
@@ -35,6 +36,7 @@ public class RoomStateController {
     private final OnlineSessionService onlineSessionService;
     private final ChatUserService chatUserService;
     private final LocationService locationService;
+    private final LocationVisitPolicy visits;
 
     /** Разбивка непрочитанных по комнатам локации. {@code characterId} — только свой. */
     @GetMapping("/{locationId}/unread")
@@ -66,6 +68,14 @@ public class RoomStateController {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         locationService.assertLocationAccessible(locationId, characterId);
         return onlineSessionService.getOnlineCharacterIds(locationId);
+    }
+
+    @GetMapping("/{locationId}/presence")
+    public OnlineSessionService.PresenceSnapshot getPresence(
+            @PathVariable Long locationId, @RequestParam Long characterId, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        return onlineSessionService.snapshot(locationId);
     }
 
     //Получение активных пользователей для списка локаций в сайдбаре

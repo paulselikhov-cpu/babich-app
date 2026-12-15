@@ -4,18 +4,24 @@ import com.platform.auth.entity.User;
 import com.platform.auth.repository.UserRepository;
 import com.platform.chat.domain.chatUser.dto.CreateChatUserRequest;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.district.entity.District;
 import com.platform.chat.domain.district.repository.DistrictRepository;
 import com.platform.chat.domain.location.entity.Location;
+import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.location.repository.LocationTemplateRepository;
+import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.enums.RoomCode;
 import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.engines.chatRoom.repository.MessageRepository;
 import com.platform.chat.engines.chatRoom.service.MessageService;
+import com.platform.chat.engines.application.enums.ApplicationType;
+import com.platform.chat.engines.application.service.ApplicationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -39,6 +45,8 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private static final String KISSKA_EMAIL = "kisska@local.test";
     private static final String KISSKA_CHARACTER_NAME = "Лена";
     private static final String DISTRICT_CODE = "CENTRAL";
+    private static final String HOME_CODE = "JOKSHOME";
+    private static final String HOME_TEMPLATE = "KHRUSHCHEVKA";
     private static final String TEST_MESSAGE_PREFIX = "[DEV TEST] ";
     private static final int CITY_HALL_TEST_MESSAGES_PER_AUTHOR = 500;
     private static final int LENIN_SQUARE_TEST_MESSAGES_PER_AUTHOR = 50;
@@ -49,10 +57,13 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private final DistrictRepository districtRepository;
     private final ChatUserService chatUserService;
     private final LocationRepository locationRepository;
+    private final LocationTemplateRepository locationTemplateRepository;
+    private final LocationService locationService;
     private final RoomRepository roomRepository;
     private final MessageRepository messageRepository;
     private final MessageService messageService;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationService applications;
 
     @Override
     @Transactional
@@ -80,6 +91,9 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         }
 
         ChatUser joksCharacter = joks == null ? null : ensureCharacter(joks, district, CHARACTER_NAME);
+        if (joksCharacter != null) {
+            ensureHome(joksCharacter);
+        }
         ChatUser kisskaCharacter = kisska == null
                 ? null
                 : ensureCharacter(kisska, district, KISSKA_CHARACTER_NAME);
@@ -88,6 +102,8 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
             log.info("Development chat messages skipped: both joks and kisska accounts must be available");
             return;
         }
+        locationService.createDevelopmentNeighbor(freeHomeTemplate().getId(), kisskaCharacter.getId());
+        seedMayorScenario(district, joksCharacter, kisskaCharacter);
 
         seedMessages(district, joksCharacter, kisskaCharacter,
                 SystemLocationCode.CITY_HALL, RoomCode.DEFAULT, CITY_HALL_TEST_MESSAGES_PER_AUTHOR);
@@ -95,6 +111,46 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
                 SystemLocationCode.LENIN_SQUARE, RoomCode.LENIN_SQUARE_MAIN,
                 LENIN_SQUARE_TEST_MESSAGES_PER_AUTHOR);
         log.info("Default development accounts, characters, and chat messages are ready");
+    }
+
+    private void seedMayorScenario(District district, ChatUser mayor, ChatUser applicant) {
+        if (!environment.getProperty("BABICH_DEVELOPMENT_MAYOR_LEVEL_UP", Boolean.class, false)
+                || district.getDistrictLevel() != 1 || district.getDistrictXp() != 0) return;
+
+        mayor.setCivicRole(CivicRole.MAYOR);
+        var office = locationRepository.findByDistrictIdAndCode(district.getId(), SystemLocationCode.CITY_HALL)
+                .orElseThrow();
+        office.getWallet().setBalance(Math.max(5000, office.getWallet().getBalance()));
+        for (int i = 0; i < 3; i++) {
+            var application = applications.createPendingApplication(applicant.getUserId(), applicant.getId(), district.getId(),
+                    ApplicationType.REGISTER_PASSPORT, "{}");
+            applications.rejectApplication(application.getId(), "Заявка отклонена в тестовом сценарии",
+                    mayor.getId(), district.getId(), true);
+        }
+    }
+
+    private void ensureHome(ChatUser character) {
+        if (locationRepository.existsByDistrictIdAndCode(character.getDistrictId(), HOME_CODE)) {
+            return;
+        }
+
+        LocationTemplate template = freeHomeTemplate();
+        long balance = character.getWallet().getBalance();
+        locationService.createDevelopmentHome(template.getId(), character.getId(), HOME_CODE, "Дом Павла");
+        if (character.getWallet().getBalance() != balance) {
+            throw new IllegalStateException("Development home changed the character balance");
+        }
+    }
+
+    private LocationTemplate freeHomeTemplate() {
+        LocationTemplate template = locationTemplateRepository.findByCode(HOME_TEMPLATE)
+                .orElseThrow(() -> new IllegalStateException("Development home template is missing"));
+        if (!Long.valueOf(0).equals(template.getPriceCoin())
+                || template.getTemplateRooms() == null || template.getTemplateRooms().isEmpty()) {
+            throw new IllegalStateException("Development home requires a free template with base rooms");
+        }
+
+        return template;
     }
 
     private User ensureAccount(String username, String email, String password) {

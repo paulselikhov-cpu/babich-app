@@ -31,6 +31,7 @@ import java.util.Objects;
 public class DistrictSystemLocationService {
 
     private final DistrictRepository districtRepository;
+    private final com.platform.chat.domain.district.service.DistrictMapChanges mapChanges;
     private final DistrictSettingsService settingsService;
     private final LocationRepository locationRepository;
     private final ChatUserRepository chatUserRepository;
@@ -50,7 +51,7 @@ public class DistrictSystemLocationService {
                 .map(location -> toStatus(location, district, settings, actor, treasuryBalance))
                 .toList();
         return new DistrictSystemLocationOverview(
-                districtId, district.getDistrictLevel(), treasuryBalance, locations);
+                districtId, district.getDistrictLevel(), district.getMapVersion(), treasuryBalance, locations);
     }
 
     @Transactional
@@ -92,6 +93,7 @@ public class DistrictSystemLocationService {
             location.setOwner(mayor);
         }
         locationRepository.save(location);
+        mapChanges.changed(district);
         return getOverview(districtId, characterId);
     }
 

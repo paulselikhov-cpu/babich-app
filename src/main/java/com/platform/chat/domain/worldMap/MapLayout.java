@@ -1,0 +1,21 @@
+package com.platform.chat.domain.worldMap;
+
+import java.util.List;
+
+public record MapLayout(
+        String territory, int version, Bounds bounds, String squareKey, String homeKey,
+        List<Label> labels, List<Zone> zones, List<Plot> places, List<Node> nodes,
+        List<RoadLine> roadLines
+) {
+    public record Bounds(double x, double y, double width, double height) {}
+    public record Point(double x, double y) {}
+    public record Label(String name, double x, double y) {}
+    public record Zone(String key, int minimumLevel) {}
+    public record Plot(
+            String key, String zone, String address, String building, Point center,
+            List<Point> outline, String entranceNodeId, String systemCode
+    ) {}
+    public record Node(String id, double x, double y) {}
+    public record RoadLine(int minimumLevel, List<String> nodes) {}
+    public record Edge(String from, String to, double length, int minimumLevel) {}
+}

@@ -3,6 +3,7 @@ package com.platform.chat.engines.webSocket.config;
 import com.platform.auth.service.JwtService;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
@@ -34,8 +35,8 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
      * иначе пользователь не разлогинится, а уйдёт в бесконечный реконнект со старым токеном.
      */
     private static final String UNAUTHORIZED = "401 Unauthorized";
-    private static final Pattern ROOM_TOPIC =
-            Pattern.compile("^/topic/(?:room|typing)\\.(\\d+)$");
+    private static final Pattern DISTRICT_MAP_TOPIC =
+            Pattern.compile("^/topic/district\\.(\\d+)\\.map-updated$");
     private static final Pattern LOCATION_PRESENCE_TOPIC =
             Pattern.compile("^/topic/location\\.(\\d+)\\.presence$");
     private static final Pattern LOCATION_COUNT_TOPIC =
@@ -48,6 +49,8 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
             Pattern.compile("[*?{}]");
 
     private final JwtService jwtService;
+    private final LocationVisitPolicy visits;
+    private final RoomDeliveryInterceptor roomDelivery;
     private final UserDetailsService userDetailsService;
     private final LocationService locationService;
     private final ChatUserService chatUserService;
@@ -64,6 +67,14 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
             rejectUnauthorizedDistrictSubscription(accessor.getDestination(), accessor);
             return message;
+        }
+        if (StompCommand.UNSUBSCRIBE.equals(accessor.getCommand())) {
+            roomDelivery.unsubscribe(accessor.getSessionId(), accessor.getSubscriptionId());
+            return message;
+        }
+        if (StompCommand.SEND.equals(accessor.getCommand())
+                && (accessor.getDestination() == null || !accessor.getDestination().startsWith("/app/"))) {
+            throw new MessagingException("Публикация доступна только через команды приложения");
         }
 
         // CONNECT устанавливает Principal на всю сессию.
@@ -119,13 +130,24 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         if (DESTINATION_PATTERN_SYNTAX.matcher(destination).find()) {
             throw new MessagingException("Подписка на шаблонные destination запрещена");
         }
+        if (destination.startsWith("/queue/")) {
+            throw new MessagingException("Личная очередь доступна через адрес пользователя");
+        }
+        Matcher mapTopic = DISTRICT_MAP_TOPIC.matcher(destination);
+        if (mapTopic.matches()) {
+            chatUserService.getChatUserByUserNameAndDistrict(username, Long.parseLong(mapTopic.group(1)));
+            return;
+        }
 
-        Matcher roomTopic = ROOM_TOPIC.matcher(destination);
+        Matcher roomTopic = RoomDeliveryInterceptor.ROOM_TOPIC.matcher(destination);
         if (roomTopic.matches()) {
             Long roomId = Long.parseLong(roomTopic.group(1));
             Long districtId = locationService.getRoomDistrictId(roomId);
             var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
             locationService.assertRoomAccessible(roomId, character.getId());
+            long version = visits.requireRoom(character.getId(), roomId);
+            roomDelivery.allow(accessor.getSessionId(), accessor.getSubscriptionId(), destination,
+                    roomId, character.getId(), version);
             return;
         }
 
@@ -135,6 +157,7 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
             Long districtId = locationService.getLocationDistrictId(locationId);
             var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
             locationService.assertLocationAccessible(locationId, character.getId());
+            visits.requireLocation(character.getId(), locationId);
             return;
         }
 

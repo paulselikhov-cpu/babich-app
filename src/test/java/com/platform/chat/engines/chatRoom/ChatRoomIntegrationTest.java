@@ -15,6 +15,8 @@ import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.repository.RoomReadStatusRepository;
 import com.platform.chat.domain.room.repository.RoomRepository;
+import com.platform.chat.domain.worldMap.Place;
+import com.platform.chat.domain.worldMap.PlaceRepository;
 import com.platform.chat.engines.chatRoom.repository.MessageRepository;
 import com.platform.chat.engines.chatRoom.repository.OnlineSessionRepository;
 import com.platform.chat.engines.chatRoom.service.MessageService;
@@ -26,6 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -65,6 +70,9 @@ class ChatRoomIntegrationTest {
     private LocationRepository locationRepository;
 
     @Autowired
+    private PlaceRepository placeRepository;
+
+    @Autowired
     private LocationUserRepository locationUserRepository;
 
     @Autowired
@@ -78,6 +86,9 @@ class ChatRoomIntegrationTest {
 
     @Autowired
     private OnlineSessionRepository onlineSessionRepository;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     /** Владелец локации — автор сообщений. */
     private ChatUser author;
@@ -107,6 +118,7 @@ class ChatRoomIntegrationTest {
         Location created = new Location();
         created.setName(name);
         created.setDistrict(district);
+        created.setPlace(placeRepository.save(new Place(district, "test/chat/" + unique)));
         created.setCode("ROOM_" + (unique % 1_000_000));
         created.setType(LocationType.DEFAULT);
         created.setIsPublic(false);
@@ -182,33 +194,25 @@ class ChatRoomIntegrationTest {
     }
 
     @Test
-    @DisplayName("Присутствие: вход в комнату создаёт сессию, выход — удаляет")
-    void enterRoom_thenLeave_removesPresence() {
+    void twoConnectionsCountOnce() {
         String sessionId = "sess-" + System.nanoTime();
-        onlineSessionService.enterRoom(sessionId, reader.getId(), location.getId(), room.getId());
-
+        seedVisit(null);
+        onlineSessionService.heartbeat(sessionId, reader.getId(), UUID.randomUUID(), 1, true);
+        onlineSessionService.heartbeat(sessionId + "-other", reader.getId(), UUID.randomUUID(), 1, true);
         assertThat(onlineSessionRepository.findByCharacterId(reader.getId()))
-                .hasValueSatisfying(session -> {
-                    assertThat(session.getRoom().getId()).isEqualTo(room.getId());
-                    assertThat(session.getSessionId()).isEqualTo(sessionId);
-                });
+                .hasValueSatisfying(session -> assertThat(session.getRoom()).isNull());
         assertThat(onlineSessionService.getOnlineCount(location.getId())).isEqualTo(1L);
-
-        onlineSessionService.leaveRoom(reader.getId(), location.getId(), room.getId());
-
-        assertThat(onlineSessionRepository.findByCharacterId(reader.getId())).isEmpty();
+        onlineSessionService.handleDisconnect(sessionId);
+        assertThat(onlineSessionService.getOnlineCount(location.getId())).isEqualTo(1L);
+        onlineSessionService.handleDisconnect(sessionId + "-other");
         assertThat(onlineSessionService.getOnlineCount(location.getId())).isZero();
     }
 
-    @Test
-    @DisplayName("Присутствие: дисконнект по sessionId удаляет сессию")
-    void handleDisconnect_removesPresence() {
-        String sessionId = "sess-" + System.nanoTime();
-        onlineSessionService.enterRoom(sessionId, reader.getId(), location.getId(), room.getId());
-
-        onlineSessionService.handleDisconnect(sessionId);
-
-        assertThat(onlineSessionRepository.findByCharacterId(reader.getId())).isEmpty();
+    private void seedVisit(Long roomId) {
+        jdbc.update("""
+                INSERT INTO character_positions (character_id, place_id, location_id, room_id, version)
+                VALUES (?, ?, ?, ?, 1)
+                """, reader.getId(), location.getPlace().getId(), location.getId(), roomId);
     }
 
     @Test

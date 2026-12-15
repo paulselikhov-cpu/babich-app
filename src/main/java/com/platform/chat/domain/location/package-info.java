@@ -4,6 +4,7 @@
                 "chat.domain.room",
                 "chat.domain.district",
                 "chat.domain.wallet",
+                "chat.domain.worldMap",
         },
         type = ApplicationModule.Type.OPEN
 )

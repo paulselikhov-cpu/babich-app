@@ -7,6 +7,7 @@ public record MayorEngineOverview(
         Long districtId,
         String districtName,
         int districtLevel,
+        long mapVersion,
         long districtXp,
         Integer nextLevelNumber,
         Long nextLevelXpThreshold,

@@ -7,6 +7,7 @@ import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
 import com.platform.chat.domain.location.dto.LocationXpUpdateRequest;
 import com.platform.chat.domain.location.dto.LocationWalletBalanceUpdateRequest;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationUser;
@@ -38,6 +39,7 @@ import java.util.List;
 public class LocationController {
 
     private final LocationService locationService;
+    private final LocationVisitPolicy visits;
     private final RoomService roomService;
     private final ChatUserService chatUserService;
 
@@ -134,7 +136,9 @@ public class LocationController {
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        return locationService.getLocationForCode(code, characterId);
+        var location = locationService.getLocationForCode(code, characterId);
+        visits.requireLocation(characterId, location.getId());
+        return location;
     }
 
     @GetMapping("/{locationId}")
@@ -143,36 +147,8 @@ public class LocationController {
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
         return locationService.getLocationForView(locationId, characterId);
-    }
-
-    /**
-     * POST /api/locations
-     * Создать новую локацию из шаблона.
-     * Тело запроса:
-     * {
-     *   "templateId": 1,
-     *   "code": "IVAN_KVARTIRA",
-     *   "name": "Квартира Ивана",
-     *   "description": "Уютная хрущевка",
-     *   "isPublic": true,
-     *   "characterId": 1
-     * }
-     */
-    @PostMapping
-    public ResponseEntity<Location> createLocation(
-            @Valid @RequestBody CreateLocationRequest request,
-            Principal principal) {
-        chatUserService.assertCharacterOwnedBy(principal.getName(), request.getCharacterId());
-        Location location = locationService.createLocation(
-                request.getTemplateId(),
-                request.getCharacterId(),
-                request.getCode(),
-                request.getName(),
-                request.getDescription(),
-                request.getIsPublic()
-        );
-        return ResponseEntity.ok(location);
     }
 
     /**
@@ -216,6 +192,7 @@ public class LocationController {
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
         locationService.assertLocationAccessible(locationId, characterId);
         return roomService.getRoomsByLocation(locationId);
     }

@@ -7,6 +7,8 @@ import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.wallet.entity.WalletType;
+import com.platform.chat.domain.worldMap.Place;
+import com.platform.chat.domain.worldMap.Unit;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -75,6 +77,16 @@ public class Location {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "district_id", nullable = false)
     private District district;
+
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "place_id", nullable = false)
+    private Place place;
+
+    @JsonIgnore
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "unit_id", unique = true)
+    private Unit unit;
 
     /**
      * Название локации.

@@ -9,6 +9,7 @@ package com.platform.chat.domain.location.port;
  * Реализация предоставляется адаптером в {@code chat.engines.economy}.</p>
  */
 public interface LocationPaymentPort {
+    void chargeBuildingPurchase(Long characterId, long amount, Long buildingId);
 
     /**
      * Списать монеты за создание локации.

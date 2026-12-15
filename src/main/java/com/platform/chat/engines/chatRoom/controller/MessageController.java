@@ -1,10 +1,13 @@
 package com.platform.chat.engines.chatRoom.controller;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.engines.chatRoom.dto.RoomHistoryResponse;
+import com.platform.chat.engines.chatRoom.dto.MessageResponse;
 import com.platform.chat.engines.chatRoom.service.MessageService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
@@ -22,6 +25,7 @@ public class MessageController {
 
     private final MessageService messageService;
     private final ChatUserService chatUserService;
+    private final LocationVisitPolicy visits;
 
     /**
      * GET /api/messages/room/{roomId}?page=0&size=50
@@ -34,6 +38,7 @@ public class MessageController {
      * можно было «прочитать» чужой персонаж.</p>
      */
     @GetMapping("/room/{roomId}")
+    @Transactional
     public RoomHistoryResponse getHistory(
             @PathVariable Long roomId,
             @RequestParam Long characterId,
@@ -41,7 +46,15 @@ public class MessageController {
             @RequestParam(defaultValue = "50") int size,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireRoom(characterId, roomId);
         return messageService.getHistoryAndMarkRead(roomId, characterId, page, size);
+    }
+
+    @GetMapping("/room/{roomId}/after")
+    public List<MessageResponse> getNewerMessages(@PathVariable Long roomId, @RequestParam Long characterId,
+                                                  @RequestParam Long afterId, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        return messageService.getNewerMessages(roomId, characterId, afterId);
     }
 
     /**
@@ -54,7 +67,7 @@ public class MessageController {
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        messageService.deleteMessage(id, chatUserService.getChatUserById(characterId));
+        messageService.deleteVisitedMessages(List.of(id), chatUserService.getChatUserById(characterId));
         return ResponseEntity.ok().build();
     }
 
@@ -68,7 +81,7 @@ public class MessageController {
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        messageService.deleteMessages(messageIds, chatUserService.getChatUserById(characterId));
+        messageService.deleteVisitedMessages(messageIds, chatUserService.getChatUserById(characterId));
         return ResponseEntity.ok().build();
     }
 }

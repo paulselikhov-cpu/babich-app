@@ -1,6 +1,7 @@
 package com.platform.chat.features.shop.controller;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.features.shop.dto.CatalogItemResponse;
 import com.platform.chat.features.shop.dto.ShopBalanceResponse;
 import com.platform.chat.features.shop.dto.ShopItemResponse;
@@ -26,6 +27,7 @@ import java.util.List;
 public class ShopController {
     private final ShopService shopService;
     private final ChatUserService chatUserService;
+    private final LocationVisitPolicy visits;
 
     @GetMapping("/catalog")
     public List<CatalogItemResponse> getCatalog() {
@@ -39,6 +41,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.getItems(locationId, characterId);
     }
 
@@ -49,6 +52,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.getBalance(locationId, characterId);
     }
 
@@ -79,6 +83,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.purchase(locationId, characterId, request);
     }
 
@@ -90,6 +95,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.restock(locationId, characterId, request);
     }
 
@@ -100,6 +106,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.getWarehouseRestockQuote(locationId, characterId);
     }
 
@@ -110,6 +117,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.restockFromWarehouse(locationId, characterId);
     }
 
@@ -120,6 +128,7 @@ public class ShopController {
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
         return shopService.getWarehouseCatalog(locationId, characterId);
     }
 

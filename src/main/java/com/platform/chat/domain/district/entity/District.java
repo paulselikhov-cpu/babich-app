@@ -5,6 +5,7 @@ import com.platform.chat.domain.location.entity.Location;
 import jakarta.persistence.*;
 import lombok.Data;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.Instant;
 import java.util.List;
 
@@ -47,6 +48,10 @@ public class District {
 
     @Column(name = "district_level", nullable = false)
     private Integer districtLevel = 1;
+
+    @ColumnDefault("0")
+    @Column(name = "map_version", nullable = false)
+    private long mapVersion;
 
     @Column(name = "mayor_activity_updated_at")
     private Instant mayorActivityUpdatedAt;

@@ -16,6 +16,11 @@ public class LocationPaymentAdapter implements LocationPaymentPort {
     private final CoinService coinService;
 
     @Override
+    public void chargeBuildingPurchase(Long characterId, long amount, Long buildingId) {
+        coinService.takeCoins(characterId, amount, CoinUpdateReason.BUILDING_PURCHASE, buildingId);
+    }
+
+    @Override
     public void chargeLocationCreation(Long characterId, long amount, Long locationId) {
         coinService.takeCoins(characterId, amount, CoinUpdateReason.LOCATION_CREATE, locationId);
     }

@@ -44,6 +44,13 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
             Pageable pageable
     );
 
+    @Query("""
+        SELECT m FROM Message m JOIN FETCH m.character
+        WHERE m.room.id = :roomId AND m.id > :afterId AND m.isDeleted = false
+        ORDER BY m.id ASC
+        """)
+    List<Message> findNewerMessages(Long roomId, Long afterId, Pageable pageable);
+
     java.util.Optional<Message> findByCharacterIdAndRoomIdAndClientMessageId(Long characterId, Long roomId, java.util.UUID clientMessageId);
 
     long countByRoomIdAndCharacterIdAndContentStartingWith(

@@ -12,6 +12,8 @@ import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.worldMap.Place;
+import com.platform.chat.domain.worldMap.PlaceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +54,9 @@ class DistrictSystemLocationsIntegrationTest {
     private LocationRepository locationRepository;
 
     @Autowired
+    private PlaceRepository placeRepository;
+
+    @Autowired
     private RoomRepository roomRepository;
 
     @Autowired
@@ -72,6 +77,7 @@ class DistrictSystemLocationsIntegrationTest {
 
         Location systemLocation = new Location();
         systemLocation.setDistrict(district);
+        systemLocation.setPlace(placeRepository.save(new Place(district, "aurora/ring/0/7")));
         systemLocation.setName("Мэрия (тест)");
         systemLocation.setCode("CITY_HALL");
         systemLocation.setType(LocationType.SYSTEM);
@@ -80,6 +86,7 @@ class DistrictSystemLocationsIntegrationTest {
 
         Location closedSystemLocation = new Location();
         closedSystemLocation.setDistrict(district);
+        closedSystemLocation.setPlace(placeRepository.save(new Place(district, "aurora/ring/0/0")));
         closedSystemLocation.setName("Полицейский участок (тест)");
         closedSystemLocation.setCode("POLICE_STATION");
         closedSystemLocation.setType(LocationType.SYSTEM);
@@ -95,6 +102,7 @@ class DistrictSystemLocationsIntegrationTest {
 
         Location userLocation = new Location();
         userLocation.setDistrict(district);
+        userLocation.setPlace(placeRepository.save(new Place(district, "aurora/south/0/1")));
         userLocation.setName("Квартира игрока (тест)");
         userLocation.setCode("PLAYER_" + (System.nanoTime() % 1_000_000));
         userLocation.setType(LocationType.DEFAULT);

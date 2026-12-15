@@ -14,6 +14,11 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @GetMapping("/session")
+    public ResponseEntity<Void> validateSession() {
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.ok(authService.register(request));

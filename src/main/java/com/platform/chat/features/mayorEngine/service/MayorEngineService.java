@@ -57,6 +57,7 @@ public class MayorEngineService {
     private static final String DISTRICT_ENTITY_TYPE = District.class.getSimpleName();
 
     private final DistrictRepository districtRepository;
+    private final com.platform.chat.domain.district.service.DistrictMapChanges mapChanges;
     private final DistrictSettingsService districtSettingsService;
     private final ChatUserRepository chatUserRepository;
     private final LocationRepository locationRepository;
@@ -133,6 +134,7 @@ public class MayorEngineService {
                 district.getId(),
                 district.getName(),
                 district.getDistrictLevel(),
+                district.getMapVersion(),
                 district.getDistrictXp(),
                 nextTemplate == null ? null : nextTemplate.getLevelNumber(),
                 nextTemplate == null ? null : nextTemplate.getXpThreshold(),
@@ -270,6 +272,7 @@ public class MayorEngineService {
         mayorOfficeWallet.setBalance(Math.subtractExact(mayorOfficeWallet.getBalance(), upgradeCost));
         walletRepository.save(mayorOfficeWallet);
         district.setDistrictLevel(nextTemplate.getLevelNumber());
+        mapChanges.changed(district);
         ensureCurrentLevelProgress(district);
         resetMayorActivity(district, Instant.now());
         districtRepository.save(district);

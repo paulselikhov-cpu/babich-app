@@ -32,8 +32,7 @@ public class AuthService {
 
         userRepository.save(user);
 
-        String token = jwtService.generateToken(user.getUsername());
-        return new AuthResponse(token, user.getUsername(), user.getEmail(), user.getId());
+        return issueSession(user);
     }
 
     public AuthResponse login(LoginRequest request) {
@@ -46,7 +45,11 @@ public class AuthService {
         User user = userRepository.findByUsername(request.getUsername())
                 .orElseThrow(() -> new RuntimeException("Пользователь не найден"));
 
-        String token = jwtService.generateToken(user.getUsername());
-        return new AuthResponse(token, user.getUsername(), user.getEmail(), user.getId());
+        return issueSession(user);
+    }
+
+    private AuthResponse issueSession(User user) {
+        JwtService.IssuedToken session = jwtService.generateToken(user.getUsername());
+        return new AuthResponse(session.token(), user.getUsername(), user.getEmail(), user.getId(), session.worldId());
     }
 }

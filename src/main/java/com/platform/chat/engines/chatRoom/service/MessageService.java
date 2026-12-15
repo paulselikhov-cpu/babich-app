@@ -18,6 +18,7 @@ import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -47,6 +48,7 @@ public class MessageService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RoomReadStatusRepository readStatusRepository;
     private final UnreadService unreadService;
+    private final LocationVisitPolicy visits;
 
     private static final LocalDateTime EPOCH = LocalDateTime.of(1970, 1, 1, 0, 0);
 
@@ -65,6 +67,20 @@ public class MessageService {
     }
 
     public record SendResult(MessageResponse message, boolean created) {}
+
+    @Transactional
+    public SendResult storeVisitedAttempt(ChatUser chatUser, String content, String roomId,
+                                          Long replyToId, java.util.UUID clientMessageId, Long visitVersion) {
+        visits.requireRoom(chatUser.getId(), Long.parseLong(roomId), visitVersion);
+        return storeAttempt(chatUser, content, roomId, replyToId, clientMessageId);
+    }
+
+    @Transactional
+    public void deleteVisitedMessages(List<Long> ids, ChatUser actor) {
+        messageRepository.findAllById(ids).stream().map(message -> message.getRoom().getId()).distinct()
+                .forEach(roomId -> visits.requireRoom(actor.getId(), roomId));
+        deleteMessages(ids, actor);
+    }
 
     @Transactional
     public SendResult storeAttempt(ChatUser chatUser, String content, String stringRoomId,
@@ -179,6 +195,13 @@ public class MessageService {
         return messages.stream()
                 .map(MessageResponse::fromMessage)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public List<MessageResponse> getNewerMessages(Long roomId, Long characterId, Long afterId) {
+        visits.requireRoom(characterId, roomId);
+        return messageRepository.findNewerMessages(roomId, afterId, PageRequest.of(0, 50)).stream()
+                .map(MessageResponse::fromMessage).toList();
     }
 
     @Transactional

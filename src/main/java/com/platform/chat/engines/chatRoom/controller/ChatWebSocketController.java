@@ -3,6 +3,7 @@ package com.platform.chat.engines.chatRoom.controller;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.engines.chatRoom.dto.ChatActionMessageRequest;
 import com.platform.chat.engines.chatRoom.dto.ChatMessageRequest;
 import com.platform.chat.engines.chatRoom.dto.MessageResponse;
@@ -15,8 +16,10 @@ import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.Principal;
+import java.util.UUID;
 
 @Controller
 @RequiredArgsConstructor
@@ -28,19 +31,21 @@ public class ChatWebSocketController {
     private final LocationService locationService;
     private final OnlineSessionService onlineSessionService;
     private final UnreadService unreadService;
+    private final LocationVisitPolicy visits;
 
     // ─── отправить сообщение ──────────────────────────────────────────────
     @MessageMapping("/chat.history.send")
     public void sendMessage(ChatMessageRequest messageParams, Principal principal) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
-        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        ChatUser chatUser = districtCharacter(principal, roomId);
 
-        var result = messageService.storeAttempt(
+        var result = messageService.storeVisitedAttempt(
                 chatUser,
                 messageParams.getContent(),
                 messageParams.getRoomId(),
                 messageParams.getReplyToId(),
-                messageParams.getClientMessageId()
+                messageParams.getClientMessageId(),
+                messageParams.getVisitVersion()
         );
 
         if (result == null) return;
@@ -59,25 +64,16 @@ public class ChatWebSocketController {
     }
 
     // ─── вошёл в комнату ─────────────────────────────────────────────────
-    // одно STOMP-сообщение и шлёт системное сообщение "X вошёл в комнату",
-    // и обновляет OnlineSession (presence: где юзер сейчас online)
     @MessageMapping("/chat.join")
     public void joinChat(
             ChatActionMessageRequest messageParams,
-            Principal principal,
-            SimpMessageHeaderAccessor headerAccessor
+            Principal principal
     ) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
         Long locationId = Long.parseLong(messageParams.getLocationId());
-        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        ChatUser chatUser = districtCharacter(principal, roomId);
         locationService.assertRoomBelongsToLocation(roomId, locationId, chatUser.getId());
-
-        onlineSessionService.enterRoom(
-                headerAccessor.getSessionId(),
-                chatUser.getId(),
-                locationId,
-                roomId
-        );
+        visits.requireRoom(chatUser.getId(), roomId, messageParams.getVisitVersion());
 
         MessageResponse messageResponse = MessageResponse.getResponseByActionType(
                 MessageActionType.JOIN, chatUser, roomId);
@@ -91,7 +87,7 @@ public class ChatWebSocketController {
     @MessageMapping("/chat.typing")
     public void typing(ChatActionMessageRequest message, Principal principal) {
         Long roomId = Long.parseLong(message.getRoomId());
-        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId, message.getVisitVersion());
         MessageResponse messageResponse = MessageResponse.getResponseByActionType(
                 MessageActionType.TYPING, chatUser, roomId);
 
@@ -104,34 +100,41 @@ public class ChatWebSocketController {
     @MessageMapping("/chat.leave")
     public void leaveChat(ChatActionMessageRequest messageParams, Principal principal) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
-        Long locationId = Long.parseLong(messageParams.getLocationId());
-        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
-        locationService.assertRoomBelongsToLocation(roomId, locationId, chatUser.getId());
-        onlineSessionService.leaveRoom(
-                chatUser.getId(),
-                locationId,
-                roomId
-        );
+        ChatUser chatUser = districtCharacter(principal, roomId);
+        if (messageParams.getVisitVersion() != null) {
+            visits.leaveRoom(chatUser.getId(), roomId, messageParams.getVisitVersion());
+        }
     }
 
     // ─── heartbeat для presence ─────────────────────────────────────────────
     @MessageMapping("/presence.heartbeat")
-    public void heartbeat(SimpMessageHeaderAccessor headerAccessor) {
-        onlineSessionService.heartbeat(headerAccessor.getSessionId());
+    public void heartbeat(AppHeartbeat heartbeat, Principal principal, SimpMessageHeaderAccessor headers) {
+        if (heartbeat.characterId() == null || heartbeat.registrationId() == null) return;
+        chatUserService.assertCharacterOwnedBy(principal.getName(), heartbeat.characterId());
+        chatUserService.getChatUserById(heartbeat.characterId());
+        onlineSessionService.heartbeat(headers.getSessionId(), heartbeat.characterId(), heartbeat.registrationId(),
+                heartbeat.sequence(), heartbeat.active());
     }
 
+    record AppHeartbeat(Long characterId, UUID registrationId, long sequence, boolean active) {}
+
     @MessageMapping("/chat.read")
+    @Transactional
     public void markRead(ChatActionMessageRequest messageParams, Principal principal) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
-        ChatUser chatUser = requireCharacterInRoom(principal, roomId);
+        ChatUser chatUser = requireCharacterInRoom(principal, roomId, messageParams.getVisitVersion());
         unreadService.markRead(chatUser.getId(), roomId);
     }
 
-    private ChatUser requireCharacterInRoom(Principal principal, Long roomId) {
-        Long districtId = locationService.getRoomDistrictId(roomId);
-        ChatUser character = chatUserService.getChatUserByUserNameAndDistrict(
-                principal.getName(), districtId);
-        locationService.assertRoomAccessible(roomId, character.getId());
+    private ChatUser requireCharacterInRoom(Principal principal, Long roomId, Long visitVersion) {
+        var character = districtCharacter(principal, roomId);
+        visits.requireRoom(character.getId(), roomId, visitVersion);
         return character;
+    }
+
+    private ChatUser districtCharacter(Principal principal, Long roomId) {
+        Long districtId = locationService.getRoomDistrictId(roomId);
+        return chatUserService.getChatUserByUserNameAndDistrict(
+                principal.getName(), districtId);
     }
 }

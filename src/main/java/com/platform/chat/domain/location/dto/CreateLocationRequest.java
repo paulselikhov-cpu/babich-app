@@ -2,6 +2,7 @@ package com.platform.chat.domain.location.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
@@ -13,6 +14,10 @@ import lombok.Data;
  */
 @Data
 public class CreateLocationRequest {
+
+    @NotNull(message = "Укажите участок на карте")
+    @Positive
+    private Long placeId;
 
     /**
      * id шаблона из которого создаём локацию.

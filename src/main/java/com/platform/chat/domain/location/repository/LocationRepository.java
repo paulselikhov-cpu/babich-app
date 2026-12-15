@@ -47,6 +47,18 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     // существует ли такой код в районе — проверка уникальности при создании
     boolean existsByDistrictIdAndCode(Long districtId, String code);
 
+    boolean existsByPlaceId(Long placeId);
+
+    @EntityGraph(attributePaths = "template")
+    List<Location> findByPlaceId(Long placeId);
+
+    List<Location> findByUnitEntranceId(Long entranceId);
+
+    boolean existsByUnitId(Long unitId);
+
+    @EntityGraph(attributePaths = "template")
+    List<Location> findByDistrictId(Long districtId);
+
     // системные локации с назначенным ответственным не входят в профиль "мои локации"
     List<Location> findByOwnerIdAndTypeNot(Long ownerId, LocationType type);
 
