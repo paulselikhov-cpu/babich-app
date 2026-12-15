@@ -25,6 +25,9 @@ public interface LocationUserRepository extends JpaRepository<LocationUser, Long
     @Query("SELECT lm.location.id FROM LocationUser lm WHERE lm.character.id = :characterId")
     List<Long> findLocationIdsByCharacterId(@Param("characterId") Long characterId);
 
+    @Query("SELECT lm.location.id FROM LocationUser lm WHERE lm.character.id = :characterId AND lm.location.id IN :locationIds")
+    List<Long> findMatchingLocationIds(Long characterId, List<Long> locationIds);
+
     // найти членство конкретного персонажа в конкретной локации
     // используется чтобы проверить — состоит ли персонаж в локации
     Optional<LocationUser> findByLocationIdAndCharacterId(

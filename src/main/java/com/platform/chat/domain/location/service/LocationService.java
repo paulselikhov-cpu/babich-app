@@ -271,19 +271,24 @@ public class LocationService {
 
     @Transactional(readOnly = true)
     public List<Long> restrictLocationIdsToCharacter(Long characterId, List<Long> locationIds) {
+        var allowed = findAccessibleLocations(characterId, locationIds).stream().map(Location::getId).collect(Collectors.toSet());
+        return locationIds.stream().filter(allowed::contains).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<Location> findAccessibleLocations(Long characterId, List<Long> locationIds) {
+        if (locationIds.isEmpty()) return List.of();
         ChatUser character = requireCharacter(characterId);
-        Set<Long> accessibleIds = locationRepository.findAllById(locationIds).stream()
+        var candidates = locationRepository.findAllById(locationIds).stream()
                 .filter(location -> Objects.equals(
                         location.getDistrict().getId(), character.getDistrictId()))
                 .filter(location -> location.getType() != LocationType.SYSTEM || location.isOpen())
-                .filter(location -> location.getType() == LocationType.SYSTEM
-                        || !Boolean.FALSE.equals(location.getIsPublic())
-                        || locationUserRepository.findByLocationIdAndCharacterId(
-                                location.getId(), characterId).isPresent())
-                .map(Location::getId)
-                .collect(Collectors.toSet());
-        return locationIds.stream()
-                .filter(accessibleIds::contains)
+                .toList();
+        var privateIds = candidates.stream().filter(this::requiresMembership).map(Location::getId).toList();
+        var memberships = privateIds.isEmpty() ? Set.<Long>of()
+                : Set.copyOf(locationUserRepository.findMatchingLocationIds(characterId, privateIds));
+        return candidates.stream()
+                .filter(location -> !requiresMembership(location) || memberships.contains(location.getId()))
                 .toList();
     }
 

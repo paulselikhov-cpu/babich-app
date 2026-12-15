@@ -70,6 +70,25 @@ class ChatUserServiceTest {
     }
 
     @Test
+    void publicProfileIsLimitedToTheViewersCity() {
+        ownCharacter.setDistrictId(3L);
+        foreignCharacter.setDistrictId(4L);
+        foreignCharacter.setCharacterName("Лена");
+        when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(ownCharacter));
+        when(chatUserRepository.findById(20L)).thenReturn(Optional.of(foreignCharacter));
+
+        assertThatThrownBy(() -> chatUserService.publicProfile("vasya", 10L, 20L))
+                .isInstanceOf(AccessDeniedException.class);
+
+        foreignCharacter.setDistrictId(3L);
+        when(personLevelService.getLevelNumber(foreignCharacter)).thenReturn(2L);
+        var profile = chatUserService.publicProfile("vasya", 10L, 20L);
+        assertThat(profile.characterName()).isEqualTo("Лена");
+        assertThat(profile.level()).isEqualTo(2L);
+    }
+
+    @Test
     void allowsOwnCharacterId() {
         when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
         when(chatUserRepository.findById(10L)).thenReturn(Optional.of(ownCharacter));

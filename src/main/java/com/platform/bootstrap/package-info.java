@@ -7,8 +7,10 @@
                 "chat.domain.location",
                 "chat.domain.room",
                 "chat.domain.wallet",
+                "chat.domain.worldMap",
                 "chat.engines.application",
-                "chat.engines.chatRoom"
+                "chat.engines.chatRoom",
+                "chat.features.social"
         }
 )
 package com.platform.bootstrap;

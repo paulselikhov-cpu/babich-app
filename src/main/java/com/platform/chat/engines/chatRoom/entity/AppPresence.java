@@ -46,4 +46,8 @@ public class AppPresence {
         closed = true;
         expiresAt = now;
     }
+
+    public void detachCharacter() {
+        characterId = null;
+    }
 }

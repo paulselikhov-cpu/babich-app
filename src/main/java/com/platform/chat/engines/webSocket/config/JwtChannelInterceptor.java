@@ -37,14 +37,12 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
     private static final String UNAUTHORIZED = "401 Unauthorized";
     private static final Pattern DISTRICT_MAP_TOPIC =
             Pattern.compile("^/topic/district\\.(\\d+)\\.map-updated$");
-    private static final Pattern LOCATION_PRESENCE_TOPIC =
-            Pattern.compile("^/topic/location\\.(\\d+)\\.presence$");
     private static final Pattern LOCATION_COUNT_TOPIC =
             Pattern.compile("^/topic/location\\.(\\d+)\\.presence-counts$");
     private static final Pattern NOTIFICATION_TOPIC =
             Pattern.compile("^/user/queue/notifications\\.(\\d+)$");
     private static final Pattern UNREAD_TOPIC =
-            Pattern.compile("^/user/queue/(?:unread-updates|chat-acks)\\.(\\d+)$");
+            Pattern.compile("^/user/queue/(?:unread-updates|chat-acks|social)\\.(\\d+)$");
     private static final Pattern DESTINATION_PATTERN_SYNTAX =
             Pattern.compile("[*?{}]");
 
@@ -151,13 +149,15 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
             return;
         }
 
-        Matcher presenceTopic = LOCATION_PRESENCE_TOPIC.matcher(destination);
+        Matcher presenceTopic = RoomDeliveryInterceptor.LOCATION_TOPIC.matcher(destination);
         if (presenceTopic.matches()) {
             Long locationId = Long.parseLong(presenceTopic.group(1));
             Long districtId = locationService.getLocationDistrictId(locationId);
             var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
             locationService.assertLocationAccessible(locationId, character.getId());
             visits.requireLocation(character.getId(), locationId);
+            roomDelivery.allow(accessor.getSessionId(), accessor.getSubscriptionId(), destination,
+                    locationId, character.getId(), null);
             return;
         }
 

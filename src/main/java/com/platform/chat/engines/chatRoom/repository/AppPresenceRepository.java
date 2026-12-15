@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface AppPresenceRepository extends JpaRepository<AppPresence, String> {
     @Modifying
@@ -24,7 +25,14 @@ public interface AppPresenceRepository extends JpaRepository<AppPresence, String
     @Query("SELECT p FROM AppPresence p WHERE p.sessionId = :sessionId")
     Optional<AppPresence> lockSession(String sessionId);
 
-    @Query("SELECT p.sessionId FROM AppPresence p WHERE p.expiresAt < :cutoff ORDER BY p.sessionId")
-    List<String> findExpiredSessionIds(Instant cutoff);
+    @Query("""
+            SELECT p.sessionId FROM AppPresence p
+            WHERE p.expiresAt <= :now AND (p.characterId IS NOT NULL OR p.expiresAt < :purgeBefore)
+            ORDER BY p.sessionId
+            """)
+    List<String> findExpiredSessionIds(Instant now, Instant purgeBefore);
     boolean existsByCharacterIdAndExpiresAtAfter(Long characterId, Instant cutoff);
+
+    @Query("SELECT DISTINCT a.characterId FROM AppPresence a WHERE a.characterId IN :ids AND a.expiresAt > :now")
+    List<Long> findOnlineCharacters(Collection<Long> ids, Instant now);
 }

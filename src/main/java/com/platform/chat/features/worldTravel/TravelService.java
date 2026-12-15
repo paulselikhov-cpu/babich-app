@@ -86,6 +86,7 @@ class TravelService implements LocationVisitPolicy {
         var trip = journeys.save(new Journey(position.getCharacter(), requestId, version, target,
                 catalog.layout().version(), startedAt, startedAt.plusMillis(preview.durationMs()), preview.path()));
         position.depart(trip);
+        events.publishEvent(new WorldPositionChanged(characterId));
         return snapshot(position, startedAt);
     }
 
@@ -112,6 +113,7 @@ class TravelService implements LocationVisitPolicy {
         }
         visitCommands.save(new VisitCommand(characterId, requestId, version, kind, targetId));
         refreshDelivery(position);
+        events.publishEvent(new WorldPositionChanged(characterId));
         return snapshot(position, now);
     }
 
@@ -169,6 +171,12 @@ class TravelService implements LocationVisitPolicy {
     }
 
     @Override
+    public boolean canDeliverLocation(Long characterId, Long locationId) {
+        var active = activeRooms.get(characterId);
+        return active != null && locationId.equals(active.locationId());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public VisitSnapshot currentVisit(Long characterId) {
         var position = positions.findById(characterId).orElse(null);
@@ -194,11 +202,14 @@ class TravelService implements LocationVisitPolicy {
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void accessRevoked(AccessRevoked event) {
+        var affected = event.characterId() == null
+                ? positions.findCharacterIdsVisiting(event.locationId()) : List.of(event.characterId());
         activeRooms.replaceAll((id, room) -> event.locationId().equals(room.locationId())
                 && (event.characterId() == null || event.characterId().equals(id))
                 ? new ActiveRoom(null, null, room.visitVersion() + 1)
                 : room);
         positions.evacuate(event.locationId(), event.characterId());
+        affected.forEach(id -> events.publishEvent(new WorldPositionChanged(id)));
     }
 
     private void requireLocation(CharacterPosition position, Long locationId) {
@@ -266,7 +277,10 @@ class TravelService implements LocationVisitPolicy {
 
     private Instant finishArrival(CharacterPosition position) {
         Instant now = Instant.now();
-        if (position.getJourney() != null && !position.getJourney().getArrivesAt().isAfter(now)) position.arrive();
+        if (position.getJourney() != null && !position.getJourney().getArrivesAt().isAfter(now)) {
+            position.arrive();
+            events.publishEvent(new WorldPositionChanged(position.getCharacterId()));
+        }
         return now;
     }
 
@@ -314,6 +328,7 @@ class TravelService implements LocationVisitPolicy {
         if (location == null) {
             position.exit();
             refreshDelivery(position);
+            events.publishEvent(new WorldPositionChanged(character.getId()));
         }
         return location;
     }

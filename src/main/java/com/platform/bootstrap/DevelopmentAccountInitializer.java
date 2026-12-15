@@ -12,16 +12,22 @@ import com.platform.chat.domain.district.repository.DistrictRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
+import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationTemplateRepository;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.enums.RoomCode;
 import com.platform.chat.domain.room.repository.RoomRepository;
+import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.worldMap.MapLayoutCatalog;
+import com.platform.chat.domain.worldMap.Place;
+import com.platform.chat.domain.worldMap.PlaceRepository;
 import com.platform.chat.engines.chatRoom.repository.MessageRepository;
 import com.platform.chat.engines.chatRoom.service.MessageService;
 import com.platform.chat.engines.application.enums.ApplicationType;
 import com.platform.chat.engines.application.service.ApplicationService;
+import com.platform.chat.features.social.SocialService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -64,17 +70,22 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private final MessageService messageService;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationService applications;
+    private final SocialService social;
+    private final PlaceRepository places;
+    private final MapLayoutCatalog map;
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
         String joksPassword = environment.getProperty("JOKS_DEFAULT_PASSWORD");
         String kisskaPassword = environment.getProperty("KISSKA_DEFAULT_PASSWORD");
+        String socialPassword = environment.getProperty("BABICH_DEV_SOCIAL_PASSWORD");
         User joks = userRepository.findByUsername(USERNAME).orElse(null);
         User kisska = userRepository.findByUsername(KISSKA_USERNAME).orElse(null);
         if (joks == null && kisska == null
                 && !StringUtils.hasText(joksPassword)
-                && !StringUtils.hasText(kisskaPassword)) {
+                && !StringUtils.hasText(kisskaPassword)
+                && !StringUtils.hasText(socialPassword)) {
             log.info("Default development accounts and chat data skipped: passwords are not configured");
             return;
         }
@@ -82,6 +93,8 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         District district = districtRepository.findByCode(DISTRICT_CODE)
                 .orElseThrow(() -> new IllegalStateException(
                         "Default development account requires the CENTRAL district"));
+
+        if (StringUtils.hasText(socialPassword)) seedSocial(district, socialPassword);
 
         if (StringUtils.hasText(joksPassword)) {
             joks = ensureAccount(USERNAME, EMAIL, joksPassword);
@@ -111,6 +124,43 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
                 SystemLocationCode.LENIN_SQUARE, RoomCode.LENIN_SQUARE_MAIN,
                 LENIN_SQUARE_TEST_MESSAGES_PER_AUTHOR);
         log.info("Default development accounts, characters, and chat messages are ready");
+    }
+
+    private void seedSocial(District central, String password) {
+        ChatUser first = ensureSocialCharacter(central, "social-one", "Леонид", password);
+        ChatUser second = ensureSocialCharacter(central, "social-two", "Ирина", password);
+        social.change(first.getUsername(), first.getId(), second.getId(), SocialService.Action.REQUEST);
+        social.change(second.getUsername(), second.getId(), first.getId(), SocialService.Action.ACCEPT);
+
+        District other = districtRepository.findByCode("DEV_SOCIAL").orElseGet(() -> {
+            var district = new District();
+            district.setCode("DEV_SOCIAL");
+            district.setName("Соседний город");
+            districtRepository.save(district);
+            places.saveAll(map.layout().places().stream()
+                    .map(plot -> new Place(district, plot.key())).toList());
+            return district;
+        });
+        ensureSocialCharacter(other, "social-other", "Саша", password);
+        if (locationRepository.findByDistrictIdAndCode(other.getId(), SystemLocationCode.CITY_HALL).isEmpty()) {
+            var centralHall = locationRepository.findByDistrictIdAndCode(central.getId(), SystemLocationCode.CITY_HALL).orElseThrow();
+            var hall = new Location();
+            hall.setDistrict(other);
+            hall.setPlace(places.findByDistrictIdAndLayoutKey(other.getId(), centralHall.getPlace().getLayoutKey()).orElseThrow());
+            hall.setCode(SystemLocationCode.CITY_HALL);
+            hall.setName(centralHall.getName());
+            hall.setType(LocationType.SYSTEM);
+            hall.setWallet(Wallet.locationWallet());
+            locationRepository.save(hall);
+            var room = new Room();
+            room.setLocation(hall);
+            room.setName("Приёмная");
+            roomRepository.save(room);
+        }
+    }
+
+    private ChatUser ensureSocialCharacter(District district, String username, String name, String password) {
+        return ensureCharacter(ensureAccount(username, username + "@local.test", password), district, name);
     }
 
     private void seedMayorScenario(District district, ChatUser mayor, ChatUser applicant) {

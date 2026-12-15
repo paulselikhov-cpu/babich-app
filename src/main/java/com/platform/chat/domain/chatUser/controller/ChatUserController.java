@@ -3,8 +3,10 @@ package com.platform.chat.domain.chatUser.controller;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.chatUser.dto.CharacterUpdateRequest;
+import com.platform.chat.domain.chatUser.dto.CharacterRankingEntry;
 import com.platform.chat.domain.chatUser.dto.CreateChatUserRequest;
 import com.platform.chat.domain.chatUser.dto.DistrictMayorView;
+import com.platform.chat.domain.chatUser.dto.PublicCharacterProfile;
 import com.platform.chat.domain.chatUser.dto.RoleUpdateRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -34,17 +36,15 @@ public class ChatUserController {
     }
 
     @GetMapping("/{id}")
-    public ChatUser getChatUserById(
+    public Object getChatUserById(
             @PathVariable Long id,
             @RequestParam Long characterId,
             Principal principal) {
-        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        ChatUser viewer = chatUserService.getChatUserById(characterId);
-        ChatUser target = chatUserService.getChatUserById(id);
-        if (!viewer.getDistrictId().equals(target.getDistrictId())) {
-            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        if (id.equals(characterId)) {
+            chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+            return chatUserService.getChatUserById(id);
         }
-        return target;
+        return chatUserService.publicProfile(principal.getName(), characterId, id);
     }
 
     @GetMapping("/{id}/level")
@@ -73,7 +73,7 @@ public class ChatUserController {
     }
 
     @GetMapping("/top")
-    public List<ChatUser> getTopChatUsers(
+    public List<CharacterRankingEntry> getTopChatUsers(
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);

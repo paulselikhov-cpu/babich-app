@@ -6,6 +6,7 @@ public interface LocationVisitPolicy {
     void requireRoom(Long characterId, Long roomId, Long expectedVersion);
     void leaveRoom(Long characterId, Long roomId, long expectedVersion);
     boolean canDeliverRoom(Long characterId, Long roomId, long visitVersion);
+    boolean canDeliverLocation(Long characterId, Long locationId);
     VisitSnapshot currentVisit(Long characterId);
     void requirePurchasePosition(Long characterId, Long placeId, Long entranceId);
 

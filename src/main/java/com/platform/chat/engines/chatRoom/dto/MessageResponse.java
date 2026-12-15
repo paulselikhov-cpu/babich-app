@@ -4,6 +4,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 
 import com.platform.chat.engines.chatRoom.entity.Message;
 import com.platform.chat.engines.chatRoom.enums.MessageActionType;
+import com.platform.chat.engines.chatRoom.enums.MessageType;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -23,6 +24,7 @@ public class MessageResponse {
     private Long id;
     private String roomId;
     private MessageActionType actionType = MessageActionType.CHAT;
+    private MessageType messageType;
     private java.util.UUID clientMessageId;
     private String content;
     private LocalDateTime timestamp;
@@ -62,6 +64,7 @@ public class MessageResponse {
         dto.setId(message.getId());
         dto.setRoomId(message.getRoom().getId().toString());
         dto.setActionType(MessageActionType.CHAT);
+        dto.setMessageType(message.getType());
         dto.setClientMessageId(message.getClientMessageId());
         dto.setContent(Boolean.TRUE.equals(message.getIsDeleted()) ? null : message.getContent());
         dto.setTimestamp(message.getCreatedAt());

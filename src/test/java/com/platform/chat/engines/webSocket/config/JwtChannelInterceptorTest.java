@@ -25,6 +25,7 @@ import java.security.Principal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -57,6 +58,25 @@ class JwtChannelInterceptorTest {
     @Test
     void rejectsTemplateSubscriptionToCharacterNotifications() {
         assertPatternSubscriptionRejected("/user/queue/notifications.{characterId}");
+    }
+
+    @Test
+    void rejectsSocialQueueOfAnotherCharacter() {
+        doThrow(new AccessDeniedException("Чужой персонаж"))
+                .when(chatUserService).assertCharacterOwnedBy("player", 42L);
+        assertThatThrownBy(() -> interceptor.preSend(subscribe("/user/queue/social.42"), mock(MessageChannel.class)))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void presenceDeliveryStopsWhenTheViewerLeavesTheLocation() {
+        var delivery = new RoomDeliveryInterceptor(visitProvider);
+        when(visitProvider.getObject()).thenReturn(visits);
+        when(visits.canDeliverLocation(7L, 9L)).thenReturn(true, false);
+        var destination = "/topic/location.9.presence";
+        delivery.allow("phone", "people", destination, 9L, 7L, null);
+        assertThat(delivery.preSend(outbound("people", destination), null)).isNotNull();
+        assertThat(delivery.preSend(outbound("people", destination), null)).isNull();
     }
 
     @Test

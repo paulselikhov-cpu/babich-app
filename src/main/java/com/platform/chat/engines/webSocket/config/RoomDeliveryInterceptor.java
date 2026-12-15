@@ -18,15 +18,16 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 class RoomDeliveryInterceptor implements ChannelInterceptor {
     static final Pattern ROOM_TOPIC = Pattern.compile("^/topic/(?:room|typing)\\.(\\d+)$");
-    private record RoomSubscription(String destination, Long roomId, Long characterId, long version) {}
+    static final Pattern LOCATION_TOPIC = Pattern.compile("^/topic/location\\.(\\d+)\\.presence$");
+    private record VisitSubscription(String destination, Long scopeId, Long characterId, Long roomVersion) {}
 
     private final ObjectProvider<LocationVisitPolicy> visits;
-    private final ConcurrentHashMap<String, ConcurrentHashMap<String, RoomSubscription>> sessions = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, ConcurrentHashMap<String, VisitSubscription>> sessions = new ConcurrentHashMap<>();
 
-    void allow(String sessionId, String subscriptionId, String destination, Long roomId, Long characterId, long version) {
+    void allow(String sessionId, String subscriptionId, String destination, Long scopeId, Long characterId, Long roomVersion) {
         if (sessionId != null && subscriptionId != null) {
             sessions.computeIfAbsent(sessionId, key -> new ConcurrentHashMap<>())
-                    .put(subscriptionId, new RoomSubscription(destination, roomId, characterId, version));
+                    .put(subscriptionId, new VisitSubscription(destination, scopeId, characterId, roomVersion));
         }
     }
 
@@ -40,14 +41,16 @@ class RoomDeliveryInterceptor implements ChannelInterceptor {
         var headers = message.getHeaders();
         String destination = SimpMessageHeaderAccessor.getDestination(headers);
         if (destination == null) return message;
-        if (!ROOM_TOPIC.matcher(destination).matches()) return message;
+        if (!ROOM_TOPIC.matcher(destination).matches() && !LOCATION_TOPIC.matcher(destination).matches()) return message;
         String sessionId = SimpMessageHeaderAccessor.getSessionId(headers);
         String subscriptionId = SimpMessageHeaderAccessor.getSubscriptionId(headers);
         var bindings = sessionId == null ? null : sessions.get(sessionId);
         var subscription = bindings == null || subscriptionId == null ? null : bindings.get(subscriptionId);
-        return subscription != null && destination.equals(subscription.destination())
-                && visits.getObject().canDeliverRoom(subscription.characterId(), subscription.roomId(), subscription.version())
-                ? message : null;
+        if (subscription == null || !destination.equals(subscription.destination())) return null;
+        boolean allowed = subscription.roomVersion() == null
+                ? visits.getObject().canDeliverLocation(subscription.characterId(), subscription.scopeId())
+                : visits.getObject().canDeliverRoom(subscription.characterId(), subscription.scopeId(), subscription.roomVersion());
+        return allowed ? message : null;
     }
 
     @EventListener

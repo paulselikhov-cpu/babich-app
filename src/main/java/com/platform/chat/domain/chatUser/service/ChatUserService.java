@@ -4,7 +4,9 @@ import com.platform.auth.entity.User;
 import com.platform.auth.repository.UserRepository;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.dto.CreateChatUserRequest;
+import com.platform.chat.domain.chatUser.dto.CharacterRankingEntry;
 import com.platform.chat.domain.chatUser.dto.CharacterUpdateRequest;
+import com.platform.chat.domain.chatUser.dto.PublicCharacterProfile;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
@@ -15,6 +17,8 @@ import com.platform.chat.domain.wallet.entity.Wallet;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
@@ -48,6 +52,20 @@ public class ChatUserService {
         ChatUser chatUser = chatUserRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + id));
         return personLevelService.getLevelNumber(chatUser);
+    }
+
+    @Transactional(readOnly = true)
+    public PublicCharacterProfile publicProfile(String username, Long characterId, Long targetId) {
+        assertCharacterOwnedBy(username, characterId);
+        ChatUser viewer = chatUserRepository.findById(characterId)
+                .orElseThrow(() -> new AccessDeniedException("Нужен активный персонаж"));
+        ChatUser target = chatUserRepository.findById(targetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Персонаж не найден"));
+        if (!Objects.equals(viewer.getDistrictId(), target.getDistrictId())) {
+            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        }
+        return new PublicCharacterProfile(target.getId(), target.getCharacterName(), target.getAvatarUrl(),
+                personLevelService.getLevelNumber(target));
     }
 
     /**
@@ -326,8 +344,10 @@ public class ChatUserService {
     }
 
     // топ персонажей по рейтингу
-    public List<ChatUser> getTopChatUsers(Long districtId) {
-        return chatUserRepository.findByDistrictIdOrderByRatingDesc(districtId);
+    public List<CharacterRankingEntry> getTopChatUsers(Long districtId) {
+        return chatUserRepository.findByDistrictIdOrderByRatingDesc(districtId).stream()
+                .map(user -> new CharacterRankingEntry(user.getId(), user.getCharacterName(), user.getAvatarUrl(), user.getRating()))
+                .toList();
     }
 
     /** Имя персонажа по его id (Optional, если персонаж не найден). */

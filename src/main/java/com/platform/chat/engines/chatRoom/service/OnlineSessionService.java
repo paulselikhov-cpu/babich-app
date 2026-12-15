@@ -12,6 +12,7 @@ import com.platform.chat.engines.chatRoom.repository.AppPresenceRepository;
 import com.platform.chat.engines.chatRoom.repository.OnlineSessionRepository;
 import com.platform.chat.engines.scheduledCheck.models.TickHandler;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -35,9 +36,15 @@ public class OnlineSessionService implements TickHandler {
     private final RoomRepository rooms;
     private final LocationVisitPolicy visits;
     private final SimpMessagingTemplate messaging;
+    private final ApplicationEventPublisher events;
     private final AtomicLong revisions = new AtomicLong();
 
     public record PresenceSnapshot(long version, List<OnlineSessionsResponse> occupants) {}
+    public record AppOnlineChanged(Long characterId) {}
+
+    public Set<Long> onlineCharacters(Collection<Long> ids, Instant now) {
+        return ids.isEmpty() ? Set.of() : new HashSet<>(connections.findOnlineCharacters(ids, now));
+    }
 
     @Transactional
     public void heartbeat(String sessionId, Long characterId, UUID registrationId, long sequence, boolean active) {
@@ -57,6 +64,13 @@ public class OnlineSessionService implements TickHandler {
         } else if (!active || !wasActive) {
             reconcile(characterId, now);
         }
+        if (!active) session.detachCharacter();
+        if (previousCharacter != null && (!active || !characterId.equals(previousCharacter))) {
+            notifyIfOffline(previousCharacter, now);
+        }
+        if (active && (!wasActive || !characterId.equals(previousCharacter))) {
+            events.publishEvent(new AppOnlineChanged(characterId));
+        }
     }
 
     @Transactional
@@ -65,7 +79,18 @@ public class OnlineSessionService implements TickHandler {
         var session = lockOrInitialize(sessionId, now);
         if (session.isClosed()) return;
         session.close(now);
-        if (session.getCharacterId() != null) reconcile(session.getCharacterId(), now);
+        Long characterId = session.getCharacterId();
+        if (characterId != null) {
+            session.detachCharacter();
+            reconcile(characterId, now);
+            notifyIfOffline(characterId, now);
+        }
+    }
+
+    private void notifyIfOffline(Long characterId, Instant now) {
+        if (!connections.existsByCharacterIdAndExpiresAtAfter(characterId, now)) {
+            events.publishEvent(new AppOnlineChanged(characterId));
+        }
     }
 
     private AppPresence lockOrInitialize(String sessionId, Instant now) {
@@ -79,17 +104,24 @@ public class OnlineSessionService implements TickHandler {
     @Transactional
     public void onTick() {
         Instant now = Instant.now();
+        Instant purgeBefore = now.minusSeconds(TIMEOUT_SECONDS);
         Set<Long> affected = new TreeSet<>();
-        for (var sessionId : connections.findExpiredSessionIds(now)) {
+        for (var sessionId : connections.findExpiredSessionIds(now, purgeBefore)) {
             connections.lockSession(sessionId)
                     .filter(current -> !current.getExpiresAt().isAfter(now))
                     .ifPresent(current -> {
-                        if (current.getCharacterId() != null) affected.add(current.getCharacterId());
-                        if (current.getExpiresAt().isBefore(now.minusSeconds(TIMEOUT_SECONDS))) connections.delete(current);
+                        if (current.getCharacterId() != null) {
+                            affected.add(current.getCharacterId());
+                            current.detachCharacter();
+                        }
+                        if (current.getExpiresAt().isBefore(purgeBefore)) connections.delete(current);
                     });
         }
         connections.flush();
-        affected.forEach(id -> reconcile(id, now));
+        affected.forEach(id -> {
+            reconcile(id, now);
+            notifyIfOffline(id, now);
+        });
     }
 
     @TransactionalEventListener
@@ -128,41 +160,52 @@ public class OnlineSessionService implements TickHandler {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                if (oldLocation != null && !oldLocation.equals(newLocation)) publish(oldLocation, characterId, false, null);
-                if (newLocation != null) publish(newLocation, characterId, true, newRoom);
+                boolean locationChanged = !Objects.equals(oldLocation, newLocation);
+                if (oldLocation != null && locationChanged) publish(oldLocation, characterId, false, null, true);
+                if (newLocation != null) publish(newLocation, characterId, true, newRoom, locationChanged);
             }
         });
     }
 
-    private void publish(Long locationId, Long characterId, boolean online, Long roomId) {
+    private void publish(Long locationId, Long characterId, boolean online, Long roomId, boolean countChanged) {
         long version = revisions.incrementAndGet();
         messaging.convertAndSend("/topic/location." + locationId + ".presence",
                 new OnlineSessionsResponse(characterId, online, roomId, version));
-        messaging.convertAndSend("/topic/location." + locationId + ".presence-counts",
-                new OnlineSessionsCountResponse(locationId, presence.countByLocationId(locationId), version));
+        if (countChanged) {
+            messaging.convertAndSend("/topic/location." + locationId + ".presence-counts",
+                    new OnlineSessionsCountResponse(locationId, getOnlineCount(locationId), version));
+        }
     }
 
     @Transactional(readOnly = true)
     public PresenceSnapshot snapshot(Long locationId) {
         long version = revisions.get();
-        return new PresenceSnapshot(version, presence.findByLocationId(locationId).stream()
+        return new PresenceSnapshot(version, presence.findLiveByLocationId(locationId, Instant.now()).stream()
                 .map(row -> new OnlineSessionsResponse(row.getCharacterId(), true,
                         row.getRoom() == null ? null : row.getRoom().getId(), version)).toList());
     }
 
+    public long presenceVersion() {
+        return revisions.get();
+    }
+
     public long getOnlineCount(Long locationId) {
-        return presence.countByLocationId(locationId);
+        return getOnlineCount(locationId, Instant.now());
+    }
+
+    public long getOnlineCount(Long locationId, Instant now) {
+        return presence.countByLocationId(locationId, now);
     }
 
     public List<Long> getOnlineCharacterIds(Long locationId) {
-        return presence.findCharacterIdsByLocationId(locationId);
+        return presence.findCharacterIdsByLocationId(locationId, Instant.now());
     }
 
     public Map<Long, Long> getOnlineCounts(List<Long> locationIds) {
         if (locationIds.isEmpty()) return Map.of();
         Map<Long, Long> result = new HashMap<>();
         locationIds.forEach(id -> result.put(id, 0L));
-        presence.countByLocationIdIn(locationIds).forEach(row -> result.put(row.getLocationId(), row.getCount()));
+        presence.countByLocationIdIn(locationIds, Instant.now()).forEach(row -> result.put(row.getLocationId(), row.getCount()));
         return result;
     }
 
