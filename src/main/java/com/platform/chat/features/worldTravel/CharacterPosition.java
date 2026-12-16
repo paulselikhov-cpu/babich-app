@@ -43,6 +43,9 @@ class CharacterPosition {
     }
 
     void depart(Journey journey) {
+        roomId = null;
+        locationId = null;
+        entranceId = null;
         this.journey = journey;
         version++;
     }

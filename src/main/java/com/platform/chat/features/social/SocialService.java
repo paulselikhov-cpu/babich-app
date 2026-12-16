@@ -182,13 +182,13 @@ public class SocialService {
     }
 
     @Transactional
-    Visitors visitors(String username, long viewer, long location, String q, String cursor) {
+    Visitors visitors(String username, long viewer, long location, String q, String cursor, boolean friendsOnly) {
         characterService.assertCharacterOwnedBy(username, viewer);
         visits.requireLocation(viewer, location);
         long version = presence.presenceVersion();
         var key = Cursor.parse(cursor);
         var now = Instant.now();
-        var rows = friendships.visitors(location, viewer, now, search(q), key.name(), key.id(), PAGE);
+        var rows = friendships.visitors(location, viewer, now, friendsOnly, search(q), key.name(), key.id(), PAGE);
         return new Visitors(page(version, rows, row -> new Visitor(person(row), row.getRelated())),
                 presence.getOnlineCount(location, now));
     }

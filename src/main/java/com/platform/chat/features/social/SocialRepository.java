@@ -56,12 +56,13 @@ interface SocialRepository extends JpaRepository<Friendship, Long> {
             LEFT JOIN Friendship f ON f.accepted AND
               ((f.first.id = :viewer AND f.second.id = c.id) OR (f.second.id = :viewer AND f.first.id = c.id))
             WHERE p.location.id = :location
+              AND (:friendsOnly = false OR f.id IS NOT NULL)
               AND EXISTS (SELECT 1 FROM AppPresence a WHERE a.characterId = c.id AND a.expiresAt > :now)
               AND (:q = '' OR LOCATE(LOWER(:q), LOWER(c.characterName)) > 0)
               AND (LOWER(c.characterName) > :name OR (LOWER(c.characterName) = :name AND c.id > :id))
             ORDER BY LOWER(c.characterName), c.id
             """)
-    List<PersonRow> visitors(long location, long viewer, Instant now, String q, String name, long id, Pageable page);
+    List<PersonRow> visitors(long location, long viewer, Instant now, boolean friendsOnly, String q, String name, long id, Pageable page);
 
     long countByFirstIdAndAcceptedFalseAndInitiatorIdNot(Long firstId, Long initiatorId);
     long countBySecondIdAndAcceptedFalseAndInitiatorIdNot(Long secondId, Long initiatorId);

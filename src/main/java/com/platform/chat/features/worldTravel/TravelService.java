@@ -85,7 +85,9 @@ class TravelService implements LocationVisitPolicy {
         Instant startedAt = Instant.now();
         var trip = journeys.save(new Journey(position.getCharacter(), requestId, version, target,
                 catalog.layout().version(), startedAt, startedAt.plusMillis(preview.durationMs()), preview.path()));
+        boolean leaving = position.getLocationId() != null;
         position.depart(trip);
+        if (leaving) refreshDelivery(position);
         events.publishEvent(new WorldPositionChanged(characterId));
         return snapshot(position, startedAt);
     }
@@ -291,7 +293,7 @@ class TravelService implements LocationVisitPolicy {
 
     private Preview preview(CharacterPosition position, Place target, long version) {
         if (position.getVersion() != version || position.getJourney() != null
-                || position.getEntranceId() != null || position.getLocationId() != null) {
+                || (position.getEntranceId() != null && position.getLocationId() == null)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Положение изменилось");
         }
         var from = catalog.plot(position.getPlace().getLayoutKey());

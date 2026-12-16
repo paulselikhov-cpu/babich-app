@@ -36,8 +36,9 @@ class SocialController {
     }
 
     @GetMapping("/api/locations/{locationId}/visitors")
-    SocialService.Visitors visitors(@PathVariable long locationId, @RequestParam long characterId,
+    SocialService.Visitors visitors(@PathVariable long locationId,
+            @RequestParam(defaultValue = "false") boolean friendsOnly, @RequestParam long characterId,
             @RequestParam(defaultValue = "") String q, @RequestParam(required = false) String cursor, Principal principal) {
-        return social.visitors(principal.getName(), characterId, locationId, q, cursor);
+        return social.visitors(principal.getName(), characterId, locationId, q, cursor, friendsOnly);
     }
 }

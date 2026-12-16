@@ -142,9 +142,23 @@ class SocialServiceTest {
     }
 
     @Test
+    void filtersVisitorsBeforePagingAndKeepsLocationTotal() {
+        var friend = mock(SocialRepository.PersonRow.class);
+        when(friend.getId()).thenReturn(9L);
+        when(friend.getRelated()).thenReturn(true);
+        when(relationships.visitors(eq(8L), eq(5L), any(Instant.class), eq(true), eq("abc"),
+                anyString(), anyLong(), any())).thenReturn(List.of(friend));
+        when(presence.getOnlineCount(eq(8L), any(Instant.class))).thenReturn(4L);
+
+        var result = service.visitors("viewer", 5, 8, "abc", null, true);
+        assertEquals(4L, result.total());
+        assertTrue(result.page().entries().getFirst().friend());
+    }
+
+    @Test
     void refusesVisitorLookupWithoutAnActiveVisit() {
         doThrow(new AccessDeniedException("Нужно войти в локацию")).when(visits).requireLocation(5L, 8L);
-        assertThrows(AccessDeniedException.class, () -> service.visitors("viewer", 5, 8, "", null));
+        assertThrows(AccessDeniedException.class, () -> service.visitors("viewer", 5, 8, "", null, false));
         verifyNoInteractions(relationships, presence);
     }
 
