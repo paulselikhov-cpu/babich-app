@@ -11,6 +11,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionalEventListener;
 
+import java.util.List;
+
 @Component
 @RequiredArgsConstructor
 class SocialSignals {
@@ -25,13 +27,13 @@ class SocialSignals {
         return revisions.current();
     }
 
-    record RelationshipChanged(ChatUser first, ChatUser second) {}
+    record RelationshipChanged(long firstId, long secondId) {}
 
     @TransactionalEventListener
     public void relationshipChanged(RelationshipChanged event) {
         var change = new Changed(revisions.nextCommitted(), true);
-        notify(event.first(), change);
-        notify(event.second(), change);
+        characters.findAllById(List.of(event.firstId(), event.secondId()))
+                .forEach(character -> notify(character, change));
     }
 
     @TransactionalEventListener

@@ -109,7 +109,7 @@ public class SocialService {
             case DECLINE -> remove(friendship, current, Relationship.INCOMING);
             case REMOVE -> remove(friendship, current, Relationship.FRIEND);
         };
-        if (changed) events.publishEvent(new SocialSignals.RelationshipChanged(first, second));
+        if (changed) events.publishEvent(new SocialSignals.RelationshipChanged(pair.first(), pair.second()));
     }
 
     public record LockedPair(ChatUser first, ChatUser second) {}

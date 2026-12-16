@@ -1,15 +1,19 @@
 package com.platform.chat.features.social;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.engines.chatRoom.service.OnlineSessionService;
+import com.platform.chat.engines.chatRoom.service.WorldRealtimeRevisions;
 import com.platform.chat.features.worldTravel.SocialPositions;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.List;
@@ -35,6 +39,36 @@ class SocialServiceTest {
             access, visits, presence, mock(SocialSignals.class), events);
 
     @Test
+    void requestFromHigherIdPublishesCompactEventForBothPlayers() throws Exception {
+        long firstId = Long.MAX_VALUE - 1;
+        long secondId = Long.MAX_VALUE;
+        var first = character(firstId, 1L);
+        first.setUsername("kisska");
+        var second = character(secondId, 1L);
+        second.setUsername("joks");
+
+        service.change("joks", secondId, firstId, SocialService.Action.REQUEST);
+
+        var publication = ArgumentCaptor.forClass(SocialSignals.RelationshipChanged.class);
+        verify(events).publishEvent(publication.capture());
+        var mapper = new ObjectMapper();
+        String json = mapper.writeValueAsString(publication.getValue());
+        assertTrue(json.length() <= 255);
+        var restored = mapper.readValue(json, SocialSignals.RelationshipChanged.class);
+        assertEquals(new SocialSignals.RelationshipChanged(firstId, secondId), restored);
+
+        var messaging = mock(SimpMessagingTemplate.class);
+        var revisions = mock(WorldRealtimeRevisions.class);
+        when(revisions.nextCommitted()).thenReturn(3L);
+        when(characters.findAllById(List.of(firstId, secondId))).thenReturn(List.of(first, second));
+        new SocialSignals(relationships, characters, messaging, revisions).relationshipChanged(restored);
+
+        var change = new SocialSignals.Changed(3L, true);
+        verify(messaging).convertAndSendToUser("kisska", "/exchange/amq.direct/social." + firstId, change);
+        verify(messaging).convertAndSendToUser("joks", "/exchange/amq.direct/social." + secondId, change);
+    }
+
+    @Test
     void reciprocalRequestRemainsIncomingUntilTheRecipientAccepts() {
         var first = character(5L, 1L);
         var second = character(9L, 1L);
@@ -50,7 +84,7 @@ class SocialServiceTest {
         service.change("second", 9, 5, SocialService.Action.ACCEPT);
         service.change("second", 9, 5, SocialService.Action.ACCEPT);
         assertTrue(relationship.isAccepted());
-        verify(events).publishEvent(new SocialSignals.RelationshipChanged(first, second));
+        verify(events).publishEvent(new SocialSignals.RelationshipChanged(5, 9));
         verify(relationships, never()).save(any());
     }
 
