@@ -104,10 +104,105 @@ class DirectServiceTest {
         verify(messages, never()).saveAndFlush(any(DirectMessage.class));
     }
 
+    @Test
+    void repliesWithinTheConversationAndHidesDeletedQuotes() {
+        when(conversations.findForParticipant(7, 1)).thenReturn(Optional.of(conversation));
+        var original = message(conversation, 2, 17L, "Исходное сообщение");
+        when(messages.findByConversationIdAndIdAndDeletedFalse(7, 17)).thenReturn(Optional.of(original));
+        when(messages.saveAndFlush(any(DirectMessage.class))).thenAnswer(call -> {
+            var reply = call.<DirectMessage>getArgument(0);
+            ReflectionTestUtils.setField(reply, "id", 18L);
+            return reply;
+        });
+
+        assertThrows(ResponseStatusException.class, () -> direct.send("first", 1, 7, key, "Ответ", 99L));
+        var reply = direct.send("first", 1, 7, key, "Ответ", 17L);
+        assertEquals(new DirectService.Quote(17L, 2L, "Исходное сообщение"), reply.replyTo());
+        var stored = new DirectMessage(conversation, 1, key, "Ответ", original);
+        ReflectionTestUtils.setField(stored, "id", 18L);
+        when(messages.findByConversationIdAndAuthorIdAndClientMessageId(7, 1, key)).thenReturn(Optional.of(stored));
+        ReflectionTestUtils.setField(original, "deleted", true);
+
+        assertNull(direct.send("first", 1, 7, key, "Ответ", 17L).replyTo());
+        assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
+                () -> direct.send("first", 1, 7, key, "Ответ", 99L)).getStatusCode());
+    }
+
+    @Test
+    void deletesOnlyOwnMessagesForBothParticipants() {
+        when(conversations.findForParticipant(7, 1)).thenReturn(Optional.of(conversation));
+        var own = message(conversation, 1, 17L, "Первое");
+        var foreign = message(conversation, 2, 18L, "Второе");
+        when(messages.findByConversationIdAndIdIn(7, List.of(17L, 18L))).thenReturn(List.of(own, foreign));
+        assertThrows(ResponseStatusException.class, () -> direct.remove("first", 1, 7, List.of(17L, 18L)));
+        verify(messages, never()).markDeleted(anyLong(), anyLong(), anyCollection());
+
+        when(messages.findByConversationIdAndIdIn(7, List.of(17L))).thenReturn(List.of(own));
+        when(messages.markDeleted(7, 1, List.of(17L))).thenReturn(1, 0);
+        direct.remove("first", 1, 7, List.of(17L));
+        direct.remove("first", 1, 7, List.of(17L));
+        verify(events).publishEvent(argThat((Object event) ->
+                event instanceof DirectSignals.Changed changed
+                && changed.change().equals(new DirectSignals.Change(DirectSignals.Kind.DELETED, 7, 17))
+                && changed.recipients().length == 2));
+        verifyNoMoreInteractions(events);
+        verifyNoInteractions(social);
+
+        ReflectionTestUtils.setField(own, "deleted", true);
+        when(messages.findByConversationIdOrderByIdDesc(eq(7L), any())).thenReturn(List.of(own));
+        var deleted = direct.history("first", 1, 7, null, null).entries().getFirst();
+        assertTrue(deleted.deleted());
+        assertNull(deleted.content());
+    }
+
+    @Test
+    void forwardsInOriginalOrderAndReusesConfirmationsByKey() {
+        var third = character(3, "third");
+        var destination = new DirectConversation(first, third);
+        ReflectionTestUtils.setField(destination, "id", 9L);
+        when(conversations.findForParticipant(7, 1)).thenReturn(Optional.of(conversation));
+        when(social.lockAcceptedPair(1, 3)).thenReturn(new SocialService.LockedPair(first, third));
+        when(conversations.findByFirstIdAndSecondId(1, 3)).thenReturn(Optional.of(destination));
+        var original = message(conversation, 2, 17L, "Первое");
+        var later = message(conversation, 1, 18L, "Второе");
+        var laterKey = UUID.randomUUID();
+        var items = List.of(new DirectService.ForwardItem(18, laterKey), new DirectService.ForwardItem(17, key));
+        when(messages.findByConversationIdAndIdIn(7, List.of(18L, 17L))).thenReturn(List.of(later, original));
+        var saved = new java.util.ArrayList<DirectMessage>();
+        when(messages.saveAllAndFlush(anyList())).thenAnswer(call -> {
+            saved.addAll(call.getArgument(0));
+            ReflectionTestUtils.setField(saved.get(0), "id", 28L);
+            ReflectionTestUtils.setField(saved.get(1), "id", 29L);
+            return saved;
+        });
+        when(messages.findByConversationIdAndAuthorIdAndClientMessageIdIn(9, 1, List.of(laterKey, key)))
+                .thenReturn(List.of()).thenAnswer(call -> saved);
+
+        assertEquals(9L, direct.forward("first", 1, 7, 3, items).id());
+        assertEquals("Первое", saved.getFirst().getContent());
+        assertEquals("second", saved.getFirst().getForwardedFrom());
+        assertEquals("Второе", saved.getLast().getContent());
+        ReflectionTestUtils.setField(original, "deleted", true);
+        assertEquals(9L, direct.forward("first", 1, 7, 3, items).id());
+        verify(messages).saveAllAndFlush(anyList());
+        verify(events).publishEvent(argThat((Object event) ->
+                event instanceof DirectSignals.Changed changed
+                && changed.change().equals(new DirectSignals.Change(DirectSignals.Kind.MESSAGE, 9, 29))
+                && List.of(changed.recipients()).equals(List.of(
+                        new DirectSignals.Recipient("first", 1), new DirectSignals.Recipient("third", 3)))));
+    }
+
+    private static DirectMessage message(DirectConversation conversation, long author, long id, String content) {
+        var message = new DirectMessage(conversation, author, UUID.randomUUID(), content);
+        ReflectionTestUtils.setField(message, "id", id);
+        return message;
+    }
+
     private static ChatUser character(long id, String username) {
         var character = new ChatUser();
         character.setId(id);
         character.setUsername(username);
+        character.setCharacterName(username);
         return character;
     }
 }

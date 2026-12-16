@@ -8,7 +8,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 @Component
 @RequiredArgsConstructor
 class DirectSignals {
-    enum Kind { MESSAGE, READ }
+    enum Kind { MESSAGE, DELETED, READ }
     record Recipient(String username, long characterId) {}
     record Change(Kind kind, long conversationId, long cursor) {}
     record Changed(Change change, Recipient... recipients) {}

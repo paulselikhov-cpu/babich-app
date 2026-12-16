@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.Principal;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -15,7 +16,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 class DirectController {
     record OpenRequest(long targetId) {}
-    record SendRequest(UUID clientMessageId, String content) {}
+    record SendRequest(UUID clientMessageId, String content, Long replyToId) {}
+    record RemoveRequest(List<Long> ids) {}
+    record ForwardRequest(long targetId, List<DirectService.ForwardItem> items) {}
     record ReadRequest(long through) {}
 
     private final DirectService direct;
@@ -55,7 +58,19 @@ class DirectController {
     @PostMapping("/{id}/messages")
     DirectService.Message send(Principal principal, @RequestParam long characterId, @PathVariable long id,
                                @RequestBody SendRequest request) {
-        return direct.send(principal.getName(), characterId, id, request.clientMessageId(), request.content());
+        return direct.send(principal.getName(), characterId, id, request.clientMessageId(), request.content(), request.replyToId());
+    }
+
+    @PostMapping("/{id}/messages/delete")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void remove(Principal principal, @RequestParam long characterId, @PathVariable long id, @RequestBody RemoveRequest request) {
+        direct.remove(principal.getName(), characterId, id, request.ids());
+    }
+
+    @PostMapping("/{id}/messages/forward")
+    DirectService.Opened forward(Principal principal, @RequestParam long characterId, @PathVariable long id,
+                                 @RequestBody ForwardRequest request) {
+        return direct.forward(principal.getName(), characterId, id, request.targetId(), request.items());
     }
 
     @PostMapping("/{id}/read")

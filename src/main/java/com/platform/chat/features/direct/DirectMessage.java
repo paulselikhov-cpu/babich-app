@@ -38,11 +38,34 @@ class DirectMessage {
     @Column(nullable = false)
     private Instant createdAt;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "reply_to_id")
+    private DirectMessage replyTo;
+
+    @Column(nullable = false)
+    private boolean deleted;
+
+    private Long forwardedMessageId;
+    private String forwardedFrom;
+
     DirectMessage(DirectConversation conversation, long authorId, UUID clientMessageId, String content) {
+        this(conversation, authorId, clientMessageId, content, null);
+    }
+
+    DirectMessage(DirectConversation conversation, long authorId, UUID clientMessageId, String content, DirectMessage replyTo) {
         this.conversation = conversation;
         this.authorId = authorId;
         this.clientMessageId = clientMessageId;
         this.content = content;
         this.createdAt = Instant.now();
+        this.replyTo = replyTo;
+    }
+
+    static DirectMessage forward(DirectConversation destination, long authorId, UUID key,
+                                 DirectMessage original, String originalAuthor) {
+        var copy = new DirectMessage(destination, authorId, key, original.getContent());
+        copy.forwardedMessageId = original.getId();
+        copy.forwardedFrom = originalAuthor;
+        return copy;
     }
 }
