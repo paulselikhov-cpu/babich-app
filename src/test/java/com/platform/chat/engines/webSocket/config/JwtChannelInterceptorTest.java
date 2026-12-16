@@ -57,14 +57,14 @@ class JwtChannelInterceptorTest {
 
     @Test
     void rejectsTemplateSubscriptionToCharacterNotifications() {
-        assertPatternSubscriptionRejected("/user/queue/notifications.{characterId}");
+        assertPatternSubscriptionRejected("/user/exchange/amq.direct/notifications.{characterId}");
     }
 
     @Test
     void rejectsSocialQueueOfAnotherCharacter() {
         doThrow(new AccessDeniedException("Чужой персонаж"))
                 .when(chatUserService).assertCharacterOwnedBy("player", 42L);
-        assertThatThrownBy(() -> interceptor.preSend(subscribe("/user/queue/social.42"), mock(MessageChannel.class)))
+        assertThatThrownBy(() -> interceptor.preSend(subscribe("/user/exchange/amq.direct/social.42"), mock(MessageChannel.class)))
                 .isInstanceOf(AccessDeniedException.class);
     }
 
@@ -72,8 +72,19 @@ class JwtChannelInterceptorTest {
     void rejectsDirectQueueOfAnotherCharacter() {
         doThrow(new AccessDeniedException("Чужой персонаж"))
                 .when(chatUserService).assertCharacterOwnedBy("player", 42L);
-        assertThatThrownBy(() -> interceptor.preSend(subscribe("/user/queue/direct.42"), mock(MessageChannel.class)))
+        assertThatThrownBy(() -> interceptor.preSend(subscribe("/user/exchange/amq.direct/direct.42"), mock(MessageChannel.class)))
                 .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void rejectsDirectBrokerSubscriptionsAndInternalRelayTopics() {
+        for (String destination : new String[]{
+                "/exchange/amq.direct/direct.42-user-session", "/topic/_internal.user-registry", "/topic/#"
+        }) {
+            assertThatThrownBy(() -> interceptor.preSend(subscribe(destination), mock(MessageChannel.class)))
+                    .isInstanceOf(MessagingException.class);
+        }
+        verifyNoInteractions(locationService, chatUserService);
     }
 
     @Test
@@ -91,8 +102,8 @@ class JwtChannelInterceptorTest {
     void deniesRoomSubscriptionWithoutActiveVisit() {
         ChatUser character = new ChatUser();
         character.setId(7L);
-        when(locationService.getRoomDistrictId(9L)).thenReturn(2L);
-        when(chatUserService.getChatUserByUserNameAndDistrict("player", 2L)).thenReturn(character);
+        when(locationService.getRoomCityId(9L)).thenReturn(2L);
+        when(chatUserService.getChatUserByUserNameAndCity("player", 2L)).thenReturn(character);
         when(visits.requireRoom(7L, 9L)).thenThrow(new AccessDeniedException("Нужно войти в комнату"));
 
         assertThatThrownBy(() -> interceptor.preSend(subscribe("/topic/room.9"), mock(MessageChannel.class)))

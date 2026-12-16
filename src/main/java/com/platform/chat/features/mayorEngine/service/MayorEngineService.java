@@ -3,11 +3,11 @@ package com.platform.chat.features.mayorEngine.service;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.entity.DistrictSettings;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.service.DistrictMayorActivityPolicy;
-import com.platform.chat.domain.district.service.DistrictSettingsService;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.domain.city.entity.CitySettings;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.service.CityMayorActivityPolicy;
+import com.platform.chat.domain.city.service.CitySettingsService;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
@@ -17,23 +17,23 @@ import com.platform.chat.domain.wallet.entity.WalletType;
 import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.engines.application.entity.Application;
 import com.platform.chat.engines.domainEvent.events.ApplicationResolvedEvent;
-import com.platform.chat.engines.scheduledCheck.DistrictCheckType;
+import com.platform.chat.engines.scheduledCheck.CityCheckType;
 import com.platform.chat.engines.scheduledCheck.service.ScheduledCheckService;
 import com.platform.chat.features.mayorEngine.dto.MayorEngineOverview;
 import com.platform.chat.features.mayorEngine.dto.MayorLevelView;
 import com.platform.chat.features.mayorEngine.dto.MayorTaskStatus;
 import com.platform.chat.features.mayorEngine.dto.MayorTaskView;
-import com.platform.chat.features.mayorEngine.entity.DistrictLevelTemplate;
-import com.platform.chat.features.mayorEngine.entity.DistrictTaskProgress;
-import com.platform.chat.features.mayorEngine.entity.DistrictTaskTemplate;
+import com.platform.chat.features.mayorEngine.entity.CityLevelTemplate;
+import com.platform.chat.features.mayorEngine.entity.CityTaskProgress;
+import com.platform.chat.features.mayorEngine.entity.CityTaskTemplate;
 import com.platform.chat.features.mayorEngine.entity.MayorApplicationAction;
-import com.platform.chat.features.mayorEngine.enums.DistrictTaskObjective;
-import com.platform.chat.features.mayorEngine.repository.DistrictLevelTemplateRepository;
-import com.platform.chat.features.mayorEngine.repository.DistrictTaskProgressRepository;
-import com.platform.chat.features.mayorEngine.repository.DistrictTaskTemplateRepository;
+import com.platform.chat.features.mayorEngine.enums.CityTaskObjective;
+import com.platform.chat.features.mayorEngine.repository.CityLevelTemplateRepository;
+import com.platform.chat.features.mayorEngine.repository.CityTaskProgressRepository;
+import com.platform.chat.features.mayorEngine.repository.CityTaskTemplateRepository;
 import com.platform.chat.features.mayorEngine.repository.MayorApplicationActionRepository;
-import com.platform.chat.features.districtNews.dto.DistrictNewsItem;
-import com.platform.chat.features.districtNews.service.DistrictNewsService;
+import com.platform.chat.features.cityNews.dto.CityNewsItem;
+import com.platform.chat.features.cityNews.service.CityNewsService;
 import com.platform.chat.features.shop.entity.CatalogItem;
 import com.platform.chat.features.shop.entity.CatalogItemType;
 import com.platform.chat.features.shop.repository.CatalogItemRepository;
@@ -54,62 +54,62 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MayorEngineService {
 
-    private static final String DISTRICT_ENTITY_TYPE = District.class.getSimpleName();
+    private static final String CITY_ENTITY_TYPE = City.class.getSimpleName();
 
-    private final DistrictRepository districtRepository;
-    private final com.platform.chat.domain.district.service.DistrictMapChanges mapChanges;
-    private final DistrictSettingsService districtSettingsService;
+    private final CityRepository cityRepository;
+    private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
+    private final CitySettingsService citySettingsService;
     private final ChatUserRepository chatUserRepository;
     private final LocationRepository locationRepository;
     private final WalletRepository walletRepository;
-    private final DistrictLevelTemplateRepository levelTemplateRepository;
-    private final DistrictNewsService districtNewsService;
-    private final DistrictTaskTemplateRepository taskTemplateRepository;
-    private final DistrictTaskProgressRepository taskProgressRepository;
+    private final CityLevelTemplateRepository levelTemplateRepository;
+    private final CityNewsService cityNewsService;
+    private final CityTaskTemplateRepository taskTemplateRepository;
+    private final CityTaskProgressRepository taskProgressRepository;
     private final MayorApplicationActionRepository applicationActionRepository;
     private final ScheduledCheckService scheduledCheckService;
     private final CatalogItemRepository catalogItemRepository;
     private final UserItemRepository userItemRepository;
 
     @Transactional
-    public MayorEngineOverview getOverview(Long districtId) {
-        District district = districtRepository.findByIdForUpdate(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
-        if (district.getMayorActivityUpdatedAt() == null || district.getMayorActivityPercent() == null) {
-            resetMayorActivity(district, Instant.now());
+    public MayorEngineOverview getOverview(Long cityId) {
+        City city = cityRepository.findByIdForUpdate(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
+        if (city.getMayorActivityUpdatedAt() == null || city.getMayorActivityPercent() == null) {
+            resetMayorActivity(city, Instant.now());
         }
 
-        List<DistrictLevelTemplate> levelTemplates = levelTemplateRepository.findAllByOrderByLevelNumberAsc();
+        List<CityLevelTemplate> levelTemplates = levelTemplateRepository.findAllByOrderByLevelNumberAsc();
         if (levelTemplates.isEmpty()) {
-            throw new IllegalStateException("Не настроены шаблоны уровней района");
+            throw new IllegalStateException("Не настроены шаблоны уровней города");
         }
 
-        ensureCurrentLevelProgress(district);
-        List<DistrictTaskProgress> allProgress = taskProgressRepository.findByDistrictId(districtId);
-        Map<Long, List<DistrictTaskProgress>> progressByTask = allProgress.stream()
-                .collect(Collectors.groupingBy(DistrictTaskProgress::getTaskTemplateId));
-        List<DistrictTaskTemplate> taskTemplates = taskTemplateRepository.findAllByOrderByLevelNumberAscIdAsc();
-        Map<Integer, List<DistrictTaskTemplate>> tasksByLevel = taskTemplates.stream()
+        ensureCurrentLevelProgress(city);
+        List<CityTaskProgress> allProgress = taskProgressRepository.findByCityId(cityId);
+        Map<Long, List<CityTaskProgress>> progressByTask = allProgress.stream()
+                .collect(Collectors.groupingBy(CityTaskProgress::getTaskTemplateId));
+        List<CityTaskTemplate> taskTemplates = taskTemplateRepository.findAllByOrderByLevelNumberAscIdAsc();
+        Map<Integer, List<CityTaskTemplate>> tasksByLevel = taskTemplates.stream()
                 .collect(Collectors.groupingBy(
-                        DistrictTaskTemplate::getLevelNumber,
+                        CityTaskTemplate::getLevelNumber,
                         Collectors.collectingAndThen(Collectors.toList(), list -> list.stream()
-                                .sorted(Comparator.comparing(DistrictTaskTemplate::getId))
+                                .sorted(Comparator.comparing(CityTaskTemplate::getId))
                                 .toList())
                 ));
 
         Instant now = Instant.now();
-        DistrictLevelTemplate currentTemplate = levelTemplateRepository
-                .findByLevelNumber(district.getDistrictLevel())
+        CityLevelTemplate currentTemplate = levelTemplateRepository
+                .findByLevelNumber(city.getCityLevel())
                 .orElseThrow(() -> new IllegalStateException(
-                        "Не настроен шаблон текущего уровня района: " + district.getDistrictLevel()));
-        DistrictLevelTemplate nextTemplate = levelTemplateRepository
-                .findByLevelNumber(district.getDistrictLevel() + 1)
+                        "Не настроен шаблон текущего уровня города: " + city.getCityLevel()));
+        CityLevelTemplate nextTemplate = levelTemplateRepository
+                .findByLevelNumber(city.getCityLevel() + 1)
                 .orElse(null);
-        long mayorOfficeBalance = getMayorOfficeWallet(districtId, false).getBalance();
+        long mayorOfficeBalance = getMayorOfficeWallet(cityId, false).getBalance();
         boolean mandatoryTasksCompleted = nextTemplate != null
-                && allMandatoryTasksCompleted(districtId, district.getDistrictLevel());
+                && allMandatoryTasksCompleted(cityId, city.getCityLevel());
         boolean levelUpRequirementsMet = nextTemplate != null
-                && district.getDistrictXp() >= nextTemplate.getXpThreshold()
+                && city.getCityXp() >= nextTemplate.getXpThreshold()
                 && mandatoryTasksCompleted;
         Long nextLevelUpgradeCost = nextTemplate == null ? null : requireUpgradeCost(nextTemplate);
         List<MayorLevelView> levels = levelTemplates.stream()
@@ -117,25 +117,25 @@ public class MayorEngineService {
                         template.getLevelNumber(),
                         template.getXpThreshold(),
                         template.getMayorFeatures(),
-                        template.getLevelNumber() <= district.getDistrictLevel(),
+                        template.getLevelNumber() <= city.getCityLevel(),
                         tasksByLevel.getOrDefault(template.getLevelNumber(), List.of()).stream()
                                 .map(task -> toTaskView(
                                         task,
                                         progressByTask.getOrDefault(task.getId(), List.of()),
-                                        template.getLevelNumber() <= district.getDistrictLevel()))
+                                        template.getLevelNumber() <= city.getCityLevel()))
                                 .toList()
                 ))
                 .toList();
 
-        Instant activityExpiresAt = DistrictMayorActivityPolicy.expiresAt(
-                district.getMayorActivityPercent(), district.getMayorActivityUpdatedAt());
-        DistrictSettings settings = districtSettingsService.getOrCreate(districtId);
+        Instant activityExpiresAt = CityMayorActivityPolicy.expiresAt(
+                city.getMayorActivityPercent(), city.getMayorActivityUpdatedAt());
+        CitySettings settings = citySettingsService.getOrCreate(cityId);
         return new MayorEngineOverview(
-                district.getId(),
-                district.getName(),
-                district.getDistrictLevel(),
-                district.getMapVersion(),
-                district.getDistrictXp(),
+                city.getId(),
+                city.getName(),
+                city.getCityLevel(),
+                city.getMapVersion(),
+                city.getCityXp(),
                 nextTemplate == null ? null : nextTemplate.getLevelNumber(),
                 nextTemplate == null ? null : nextTemplate.getXpThreshold(),
                 nextLevelUpgradeCost,
@@ -143,19 +143,19 @@ public class MayorEngineService {
                 levelUpRequirementsMet,
                 levelUpRequirementsMet && mayorOfficeBalance >= nextLevelUpgradeCost,
                 nextTemplate == null ? 100 : progressPercent(
-                        district.getDistrictXp() - currentTemplate.getXpThreshold(),
+                        city.getCityXp() - currentTemplate.getXpThreshold(),
                         nextTemplate.getXpThreshold() - currentTemplate.getXpThreshold()),
-                district.getMayorActivityPercent(),
-                district.getMayorActivityUpdatedAt(),
+                city.getMayorActivityPercent(),
+                city.getMayorActivityUpdatedAt(),
                 activityExpiresAt,
-                nextAvailableAt(district.getMayorTaxesCollectedAt(), settings.getShopTaxCooldownHours()),
-                DistrictMayorActivityPolicy.nextAvailableAt(district.getMayorNewsPublishedAt()),
-                nextAvailableAt(district.getMayorBreadDistributedAt(), settings.getBreadCooldownHours()),
+                nextAvailableAt(city.getMayorTaxesCollectedAt(), settings.getShopTaxCooldownHours()),
+                CityMayorActivityPolicy.nextAvailableAt(city.getMayorNewsPublishedAt()),
+                nextAvailableAt(city.getMayorBreadDistributedAt(), settings.getBreadCooldownHours()),
                 settings.getBreadCooldownHours(),
                 settings.getBreadRewardQuantity(),
                 settings.getBreadRewardXp(),
                 settings.getBreadRewardActivityPercent(),
-                isShopOpen(districtId),
+                isShopOpen(cityId),
                 settings.getShopTaxPercent(),
                 settings.getShopTaxCooldownHours(),
                 levels
@@ -163,59 +163,59 @@ public class MayorEngineService {
     }
 
     @Transactional
-    public MayorEngineOverview collectTaxes(Long districtId, Long mayorCharacterId) {
-        District district = districtRepository.findByIdForUpdate(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
-        requireCurrentMayor(district, mayorCharacterId);
-        DistrictSettings settings = districtSettingsService.getOrCreate(districtId);
-        if (!isShopOpen(districtId)) {
+    public MayorEngineOverview collectTaxes(Long cityId, Long mayorCharacterId) {
+        City city = cityRepository.findByIdForUpdate(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
+        requireCurrentMayor(city, mayorCharacterId);
+        CitySettings settings = citySettingsService.getOrCreate(cityId);
+        if (!isShopOpen(cityId)) {
             throw new IllegalStateException("Мэр еще не открыл магазин!");
         }
         Instant now = Instant.now();
         Instant availableAt = nextAvailableAt(
-                district.getMayorTaxesCollectedAt(), settings.getShopTaxCooldownHours());
+                city.getMayorTaxesCollectedAt(), settings.getShopTaxCooldownHours());
         if (availableAt != null && now.isBefore(availableAt)) {
             throw new IllegalStateException("Собирать налоги с магазина можно только по установленному интервалу");
         }
 
-        Long shopWalletId = getShopWallet(districtId, false).getId();
-        Long cityHallWalletId = getMayorOfficeWallet(districtId, false).getId();
+        Long shopWalletId = getShopWallet(cityId, false).getId();
+        Long cityHallWalletId = getMayorOfficeWallet(cityId, false).getId();
         transferShopTax(shopWalletId, cityHallWalletId, settings.getShopTaxPercent());
 
-        district.setMayorTaxesCollectedAt(now);
-        district.setDistrictXp(Math.addExact(district.getDistrictXp(), 3L));
-        addMayorActivity(district, now);
-        districtRepository.save(district);
-        return getOverview(districtId);
+        city.setMayorTaxesCollectedAt(now);
+        city.setCityXp(Math.addExact(city.getCityXp(), 3L));
+        addMayorActivity(city, now);
+        cityRepository.save(city);
+        return getOverview(cityId);
     }
 
     @Transactional
-    public DistrictNewsItem publishNews(Long districtId, Long mayorCharacterId, String content) {
-        District district = districtRepository.findByIdForUpdate(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
-        ChatUser mayor = requireCurrentMayor(district, mayorCharacterId);
+    public CityNewsItem publishNews(Long cityId, Long mayorCharacterId, String content) {
+        City city = cityRepository.findByIdForUpdate(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
+        ChatUser mayor = requireCurrentMayor(city, mayorCharacterId);
         Instant now = Instant.now();
-        requireDailyActionAvailable(district.getMayorNewsPublishedAt(), now);
+        requireDailyActionAvailable(city.getMayorNewsPublishedAt(), now);
 
-        DistrictNewsItem news = districtNewsService.publishForMayor(
-                districtId, mayor.getId(), content);
+        CityNewsItem news = cityNewsService.publishForMayor(
+                cityId, mayor.getId(), content);
 
-        district.setMayorNewsPublishedAt(now);
-        district.setDistrictXp(Math.addExact(district.getDistrictXp(), 3L));
-        addMayorActivity(district, now);
-        districtRepository.save(district);
+        city.setMayorNewsPublishedAt(now);
+        city.setCityXp(Math.addExact(city.getCityXp(), 3L));
+        addMayorActivity(city, now);
+        cityRepository.save(city);
         return news;
     }
 
     @Transactional
-    public MayorEngineOverview distributeBread(Long districtId, Long mayorCharacterId) {
-        District district = districtRepository.findByIdForUpdate(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
-        requireCurrentMayor(district, mayorCharacterId);
-        DistrictSettings settings = districtSettingsService.getOrCreate(districtId);
+    public MayorEngineOverview distributeBread(Long cityId, Long mayorCharacterId) {
+        City city = cityRepository.findByIdForUpdate(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
+        requireCurrentMayor(city, mayorCharacterId);
+        CitySettings settings = citySettingsService.getOrCreate(cityId);
         Instant now = Instant.now();
         Instant availableAt = nextAvailableAt(
-                district.getMayorBreadDistributedAt(), settings.getBreadCooldownHours());
+                city.getMayorBreadDistributedAt(), settings.getBreadCooldownHours());
         if (availableAt != null && now.isBefore(availableAt)) {
             throw new IllegalStateException("Выдавать хлеб можно только один раз за установленный период");
         }
@@ -225,44 +225,44 @@ public class MayorEngineService {
         if (bread.getType() != CatalogItemType.FOOD) {
             throw new IllegalStateException("Товар «хлеб» в каталоге имеет неверный тип");
         }
-        userItemRepository.grantItemToDistrictResidentsExceptMayor(
-                districtId, bread.getId(), settings.getBreadRewardQuantity());
+        userItemRepository.grantItemToCityResidentsExceptMayor(
+                cityId, bread.getId(), settings.getBreadRewardQuantity());
 
-        district.setMayorBreadDistributedAt(now);
-        district.setDistrictXp(Math.addExact(district.getDistrictXp(), settings.getBreadRewardXp()));
-        addMayorActivity(district, now, settings.getBreadRewardActivityPercent());
-        districtRepository.save(district);
-        return getOverview(districtId);
+        city.setMayorBreadDistributedAt(now);
+        city.setCityXp(Math.addExact(city.getCityXp(), settings.getBreadRewardXp()));
+        addMayorActivity(city, now, settings.getBreadRewardActivityPercent());
+        cityRepository.save(city);
+        return getOverview(cityId);
     }
 
     @Transactional
-    public MayorEngineOverview levelUp(Long districtId, Integer targetLevel) {
-        District district = districtRepository.findByIdForUpdate(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
-        DistrictLevelTemplate currentTemplate = levelTemplateRepository
-                .findByLevelNumber(district.getDistrictLevel())
+    public MayorEngineOverview levelUp(Long cityId, Integer targetLevel) {
+        City city = cityRepository.findByIdForUpdate(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
+        CityLevelTemplate currentTemplate = levelTemplateRepository
+                .findByLevelNumber(city.getCityLevel())
                 .orElseThrow(() -> new IllegalStateException(
-                        "Не настроен шаблон текущего уровня района: " + district.getDistrictLevel()));
-        DistrictLevelTemplate nextTemplate = levelTemplateRepository
-                .findByLevelNumber(district.getDistrictLevel() + 1)
+                        "Не настроен шаблон текущего уровня города: " + city.getCityLevel()));
+        CityLevelTemplate nextTemplate = levelTemplateRepository
+                .findByLevelNumber(city.getCityLevel() + 1)
                 .orElseThrow(() -> new IllegalStateException(
-                        "Следующий уровень района ещё не настроен"));
+                        "Следующий уровень города ещё не настроен"));
         if (!Objects.equals(nextTemplate.getLevelNumber(), targetLevel)) {
             throw new IllegalStateException(
-                    "Уровень района уже изменился. Обновите состояние перед повторной попыткой");
+                    "Уровень города уже изменился. Обновите состояние перед повторной попыткой");
         }
 
-        if (district.getDistrictXp() < nextTemplate.getXpThreshold()) {
+        if (city.getCityXp() < nextTemplate.getXpThreshold()) {
             throw new IllegalStateException(
-                    "Для перехода на следующий уровень району не хватает XP");
+                    "Для перехода на следующий уровень городу не хватает XP");
         }
-        if (!allMandatoryTasksCompleted(districtId, currentTemplate.getLevelNumber())) {
+        if (!allMandatoryTasksCompleted(cityId, currentTemplate.getLevelNumber())) {
             throw new IllegalStateException(
                     "Для перехода на следующий уровень завершите обязательные поручения");
         }
 
         long upgradeCost = requireUpgradeCost(nextTemplate);
-        Wallet mayorOfficeWallet = getMayorOfficeWallet(districtId, true);
+        Wallet mayorOfficeWallet = getMayorOfficeWallet(cityId, true);
         if (mayorOfficeWallet.getBalance() < upgradeCost) {
             throw new IllegalStateException(
                     "В казне мэрии недостаточно монет: требуется " + upgradeCost
@@ -271,12 +271,12 @@ public class MayorEngineService {
 
         mayorOfficeWallet.setBalance(Math.subtractExact(mayorOfficeWallet.getBalance(), upgradeCost));
         walletRepository.save(mayorOfficeWallet);
-        district.setDistrictLevel(nextTemplate.getLevelNumber());
-        mapChanges.changed(district);
-        ensureCurrentLevelProgress(district);
-        resetMayorActivity(district, Instant.now());
-        districtRepository.save(district);
-        return getOverview(districtId);
+        city.setCityLevel(nextTemplate.getLevelNumber());
+        mapChanges.changed(city);
+        ensureCurrentLevelProgress(city);
+        resetMayorActivity(city, Instant.now());
+        cityRepository.save(city);
+        return getOverview(cityId);
     }
 
     @Transactional
@@ -284,7 +284,7 @@ public class MayorEngineService {
         if (!application.isProcessedByMayor()
                 || event.getApplicationId() == null
                 || application.getProcessedByCharacterId() == null
-                || application.getProcessedByDistrictId() == null) {
+                || application.getProcessedByCityId() == null) {
             return;
         }
         if (applicationActionRepository.existsById(event.getApplicationId())) {
@@ -296,37 +296,37 @@ public class MayorEngineService {
                 : chatUserRepository.findById(event.getCharacterId()).orElse(null);
         ChatUser resolver = chatUserRepository.findById(application.getProcessedByCharacterId()).orElse(null);
         if (applicant == null || resolver == null
-                || !Objects.equals(application.getDistrictId(), application.getProcessedByDistrictId())
-                || !Objects.equals(applicant.getDistrictId(), application.getProcessedByDistrictId())
-                || !Objects.equals(resolver.getDistrictId(), application.getProcessedByDistrictId())) {
+                || !Objects.equals(application.getCityId(), application.getProcessedByCityId())
+                || !Objects.equals(applicant.getCityId(), application.getProcessedByCityId())
+                || !Objects.equals(resolver.getCityId(), application.getProcessedByCityId())) {
             return;
         }
 
-        District district = districtRepository.findByIdForUpdate(application.getProcessedByDistrictId())
+        City city = cityRepository.findByIdForUpdate(application.getProcessedByCityId())
                 .orElse(null);
-        if (district == null || chatUserRepository.findByDistrictIdAndCivicRole(
-                        district.getId(), CivicRole.MAYOR).stream()
+        if (city == null || chatUserRepository.findByCityIdAndCivicRole(
+                        city.getId(), CivicRole.MAYOR).stream()
                 .noneMatch(mayor -> mayor.getId().equals(resolver.getId()))) {
             return;
         }
 
         MayorApplicationAction action = new MayorApplicationAction();
         action.setApplicationId(event.getApplicationId());
-        action.setDistrictId(district.getId());
+        action.setCityId(city.getId());
         action.setMayorCharacterId(resolver.getId());
         action.setProcessedAt(Instant.now());
         applicationActionRepository.save(action);
 
-        List<DistrictTaskTemplate> taskTemplates =
-                taskTemplateRepository.findByLevelNumberOrderByIdAsc(district.getDistrictLevel());
+        List<CityTaskTemplate> taskTemplates =
+                taskTemplateRepository.findByLevelNumberOrderByIdAsc(city.getCityLevel());
         Instant now = Instant.now();
         boolean refreshActivity = false;
-        for (DistrictTaskTemplate template : taskTemplates) {
-            if (template.getObjectiveType() != DistrictTaskObjective.APPLICATIONS_RESOLVED) {
+        for (CityTaskTemplate template : taskTemplates) {
+            if (template.getObjectiveType() != CityTaskObjective.APPLICATIONS_RESOLVED) {
                 continue;
             }
 
-            DistrictTaskProgress progress = currentProgressForUpdate(district.getId(), template);
+            CityTaskProgress progress = currentProgressForUpdate(city.getId(), template);
             if (progress.getCompletedAt() != null) {
                 continue;
             }
@@ -336,61 +336,61 @@ public class MayorEngineService {
                     Math.addExact(progress.getProgress(), 1L)));
             if (progress.getProgress() >= template.getTargetCount()) {
                 progress.setCompletedAt(now);
-                district.setDistrictXp(Math.addExact(district.getDistrictXp(), template.getRewardXp()));
+                city.setCityXp(Math.addExact(city.getCityXp(), template.getRewardXp()));
                 if (template.isMandatory()) {
                     refreshActivity = true;
                 }
                 if (template.isRepeatable()) {
-                    createProgress(district.getId(), template.getId(), progress.getCycleNumber() + 1);
+                    createProgress(city.getId(), template.getId(), progress.getCycleNumber() + 1);
                 }
             }
             taskProgressRepository.save(progress);
         }
 
         if (refreshActivity) {
-            resetMayorActivity(district, now);
+            resetMayorActivity(city, now);
         }
-        districtRepository.save(district);
+        cityRepository.save(city);
     }
 
-    private void ensureCurrentLevelProgress(District district) {
-        List<DistrictTaskTemplate> currentTasks =
-                taskTemplateRepository.findByLevelNumberOrderByIdAsc(district.getDistrictLevel());
-        for (DistrictTaskTemplate task : currentTasks) {
-            currentProgressForUpdate(district.getId(), task);
+    private void ensureCurrentLevelProgress(City city) {
+        List<CityTaskTemplate> currentTasks =
+                taskTemplateRepository.findByLevelNumberOrderByIdAsc(city.getCityLevel());
+        for (CityTaskTemplate task : currentTasks) {
+            currentProgressForUpdate(city.getId(), task);
         }
     }
 
-    private DistrictTaskProgress currentProgressForUpdate(Long districtId, DistrictTaskTemplate template) {
-        List<DistrictTaskProgress> cycles = taskProgressRepository
-                .findByDistrictAndTemplateForUpdate(districtId, template.getId());
+    private CityTaskProgress currentProgressForUpdate(Long cityId, CityTaskTemplate template) {
+        List<CityTaskProgress> cycles = taskProgressRepository
+                .findByCityAndTemplateForUpdate(cityId, template.getId());
         if (cycles.isEmpty()) {
-            return createProgress(districtId, template.getId(), 1);
+            return createProgress(cityId, template.getId(), 1);
         }
 
-        DistrictTaskProgress current = cycles.get(0);
+        CityTaskProgress current = cycles.get(0);
         if (current.getCompletedAt() != null && template.isRepeatable()) {
-            return createProgress(districtId, template.getId(), current.getCycleNumber() + 1);
+            return createProgress(cityId, template.getId(), current.getCycleNumber() + 1);
         }
         return current;
     }
 
-    private DistrictTaskProgress createProgress(Long districtId, Long templateId, int cycleNumber) {
-        DistrictTaskProgress progress = new DistrictTaskProgress();
-        progress.setDistrictId(districtId);
+    private CityTaskProgress createProgress(Long cityId, Long templateId, int cycleNumber) {
+        CityTaskProgress progress = new CityTaskProgress();
+        progress.setCityId(cityId);
         progress.setTaskTemplateId(templateId);
         progress.setCycleNumber(cycleNumber);
         progress.setProgress(0L);
         return taskProgressRepository.save(progress);
     }
 
-    private boolean allMandatoryTasksCompleted(Long districtId, Integer levelNumber) {
-        for (DistrictTaskTemplate template : taskTemplateRepository.findByLevelNumberOrderByIdAsc(levelNumber)) {
+    private boolean allMandatoryTasksCompleted(Long cityId, Integer levelNumber) {
+        for (CityTaskTemplate template : taskTemplateRepository.findByLevelNumberOrderByIdAsc(levelNumber)) {
             if (!template.isMandatory()) {
                 continue;
             }
-            List<DistrictTaskProgress> cycles = taskProgressRepository
-                    .findByDistrictAndTemplateForUpdate(districtId, template.getId());
+            List<CityTaskProgress> cycles = taskProgressRepository
+                    .findByCityAndTemplateForUpdate(cityId, template.getId());
             if (cycles.isEmpty() || cycles.get(0).getCompletedAt() == null) {
                 return false;
             }
@@ -398,11 +398,11 @@ public class MayorEngineService {
         return true;
     }
 
-    private Wallet getMayorOfficeWallet(Long districtId, boolean forUpdate) {
+    private Wallet getMayorOfficeWallet(Long cityId, boolean forUpdate) {
         Location cityHall = locationRepository
-                .findByDistrictIdAndCode(districtId, SystemLocationCode.CITY_HALL)
+                .findByCityIdAndCode(cityId, SystemLocationCode.CITY_HALL)
                 .orElseThrow(() -> new IllegalStateException(
-                        "В районе не найдена системная локация «Мэрия»"));
+                        "В городе не найдена системная локация «Мэрия»"));
         if (cityHall.getType() != LocationType.SYSTEM || cityHall.getWallet() == null) {
             throw new IllegalStateException("У мэрии не настроен кошелёк");
         }
@@ -418,10 +418,10 @@ public class MayorEngineService {
         return wallet;
     }
 
-    private Wallet getShopWallet(Long districtId, boolean forUpdate) {
+    private Wallet getShopWallet(Long cityId, boolean forUpdate) {
         Location shop = locationRepository
-                .findByDistrictIdAndCode(districtId, SystemLocationCode.GENERAL_MARKET)
-                .orElseThrow(() -> new IllegalStateException("В районе не найден системный магазин"));
+                .findByCityIdAndCode(cityId, SystemLocationCode.GENERAL_MARKET)
+                .orElseThrow(() -> new IllegalStateException("В городе не найден системный магазин"));
         if (shop.getType() != LocationType.SYSTEM || shop.getWallet() == null) {
             throw new IllegalStateException("У магазина не настроен кошелёк");
         }
@@ -432,8 +432,8 @@ public class MayorEngineService {
                 .orElseThrow(() -> new IllegalStateException("Кошелёк магазина не найден"));
     }
 
-    private boolean isShopOpen(Long districtId) {
-        return locationRepository.findByDistrictIdAndCode(districtId, SystemLocationCode.GENERAL_MARKET)
+    private boolean isShopOpen(Long cityId) {
+        return locationRepository.findByCityIdAndCode(cityId, SystemLocationCode.GENERAL_MARKET)
                 .filter(location -> location.getType() == LocationType.SYSTEM)
                 .map(Location::isOpen)
                 .orElse(false);
@@ -462,7 +462,7 @@ public class MayorEngineService {
         walletRepository.saveAll(List.of(shopWallet, cityHallWallet));
     }
 
-    private long requireUpgradeCost(DistrictLevelTemplate template) {
+    private long requireUpgradeCost(CityLevelTemplate template) {
         Long cost = template.getUpgradeCost();
         if (cost == null || cost <= 0) {
             throw new IllegalStateException(
@@ -472,12 +472,12 @@ public class MayorEngineService {
     }
 
     private MayorTaskView toTaskView(
-            DistrictTaskTemplate template,
-            List<DistrictTaskProgress> cycles,
+            CityTaskTemplate template,
+            List<CityTaskProgress> cycles,
             boolean unlocked
     ) {
-        DistrictTaskProgress current = cycles.stream()
-                .max(Comparator.comparing(DistrictTaskProgress::getCycleNumber))
+        CityTaskProgress current = cycles.stream()
+                .max(Comparator.comparing(CityTaskProgress::getCycleNumber))
                 .orElse(null);
         long progress = current == null ? 0L : current.getProgress();
         boolean completed = current != null && current.getCompletedAt() != null;
@@ -504,65 +504,65 @@ public class MayorEngineService {
         );
     }
 
-    private void resetMayorActivity(District district, Instant now) {
-        district.setMayorActivityPercent(DistrictMayorActivityPolicy.MAX_ACTIVITY_PERCENT);
-        district.setMayorActivityUpdatedAt(now);
-        scheduleMayorActivityExpiry(district);
+    private void resetMayorActivity(City city, Instant now) {
+        city.setMayorActivityPercent(CityMayorActivityPolicy.MAX_ACTIVITY_PERCENT);
+        city.setMayorActivityUpdatedAt(now);
+        scheduleMayorActivityExpiry(city);
     }
 
-    private void scheduleMayorActivityExpiry(District district) {
+    private void scheduleMayorActivityExpiry(City city) {
         scheduledCheckService.cancelPending(
-                DistrictCheckType.MAYOR_ACTIVITY_EXPIRED, DISTRICT_ENTITY_TYPE, district.getId());
+                CityCheckType.MAYOR_ACTIVITY_EXPIRED, CITY_ENTITY_TYPE, city.getId());
         scheduledCheckService.schedule(
-                DistrictCheckType.MAYOR_ACTIVITY_EXPIRED,
-                DISTRICT_ENTITY_TYPE,
-                district.getId(),
-                DistrictMayorActivityPolicy.expiresAt(
-                        district.getMayorActivityPercent(), district.getMayorActivityUpdatedAt())
+                CityCheckType.MAYOR_ACTIVITY_EXPIRED,
+                CITY_ENTITY_TYPE,
+                city.getId(),
+                CityMayorActivityPolicy.expiresAt(
+                        city.getMayorActivityPercent(), city.getMayorActivityUpdatedAt())
         );
     }
 
-    private void addMayorActivity(District district, Instant now) {
-        addMayorActivity(district, now, 2.0);
+    private void addMayorActivity(City city, Instant now) {
+        addMayorActivity(city, now, 2.0);
     }
 
-    private void addMayorActivity(District district, Instant now, double activityReward) {
-        if (district.getMayorActivityUpdatedAt() == null || district.getMayorActivityPercent() == null) {
-            resetMayorActivity(district, now);
+    private void addMayorActivity(City city, Instant now, double activityReward) {
+        if (city.getMayorActivityUpdatedAt() == null || city.getMayorActivityPercent() == null) {
+            resetMayorActivity(city, now);
         }
         if (activityReward <= 0.0) {
             return;
         }
 
-        double currentPercent = DistrictMayorActivityPolicy.remainingPercent(
-                district.getMayorActivityPercent(), district.getMayorActivityUpdatedAt(), now);
+        double currentPercent = CityMayorActivityPolicy.remainingPercent(
+                city.getMayorActivityPercent(), city.getMayorActivityUpdatedAt(), now);
         double updatedPercent = Math.min(
-                DistrictMayorActivityPolicy.MAX_ACTIVITY_PERCENT, currentPercent + activityReward);
+                CityMayorActivityPolicy.MAX_ACTIVITY_PERCENT, currentPercent + activityReward);
         if (updatedPercent <= currentPercent) {
             return;
         }
 
-        district.setMayorActivityPercent(updatedPercent);
-        district.setMayorActivityUpdatedAt(now);
-        scheduleMayorActivityExpiry(district);
+        city.setMayorActivityPercent(updatedPercent);
+        city.setMayorActivityUpdatedAt(now);
+        scheduleMayorActivityExpiry(city);
     }
 
     private Instant nextAvailableAt(Instant lastUsedAt, int cooldownHours) {
         return lastUsedAt == null ? null : lastUsedAt.plus(Duration.ofHours(cooldownHours));
     }
 
-    private ChatUser requireCurrentMayor(District district, Long mayorCharacterId) {
+    private ChatUser requireCurrentMayor(City city, Long mayorCharacterId) {
         ChatUser mayor = chatUserRepository.findById(mayorCharacterId).orElse(null);
         if (mayor == null
-                || !Objects.equals(mayor.getDistrictId(), district.getId())
+                || !Objects.equals(mayor.getCityId(), city.getId())
                 || mayor.getCivicRole() != CivicRole.MAYOR) {
-            throw new IllegalStateException("Действие доступно только действующему мэру района");
+            throw new IllegalStateException("Действие доступно только действующему мэру города");
         }
         return mayor;
     }
 
     private void requireDailyActionAvailable(Instant lastUsedAt, Instant now) {
-        if (!DistrictMayorActivityPolicy.isDailyActionAvailable(lastUsedAt, now)) {
+        if (!CityMayorActivityPolicy.isDailyActionAvailable(lastUsedAt, now)) {
             throw new IllegalStateException("Это действие можно выполнять один раз в 24 часа");
         }
     }

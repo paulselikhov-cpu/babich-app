@@ -5,7 +5,7 @@ import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.chatUser.dto.CharacterUpdateRequest;
 import com.platform.chat.domain.chatUser.dto.CharacterRankingEntry;
 import com.platform.chat.domain.chatUser.dto.CreateChatUserRequest;
-import com.platform.chat.domain.chatUser.dto.DistrictMayorView;
+import com.platform.chat.domain.chatUser.dto.CityMayorView;
 import com.platform.chat.domain.chatUser.dto.PublicCharacterProfile;
 import com.platform.chat.domain.chatUser.dto.RoleUpdateRequest;
 import jakarta.validation.Valid;
@@ -28,7 +28,7 @@ public class ChatUserController {
     @GetMapping
     public ResponseEntity<List<ChatUser>> getAllChatUsers(Principal principal) {
         // Отдаёт всех персонажей платформы (включая балансы) — только ADMIN.
-        // UI этот список не использует: админская таблица ходит в /district/{id}.
+        // UI этот список не использует: админская таблица ходит в /city/{id}.
         if (isNotAdmin(principal)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
@@ -54,20 +54,20 @@ public class ChatUserController {
     }
 
     /**
-     * GET /api/chat/users/{userId}/characters?districtId={districtId}
-     * Персонаж авторизованного аккаунта в районе.
-     * 204 No Content, если персонажа в этом районе ещё нет: для онбординга это
+     * GET /api/chat/users/{userId}/characters?cityId={cityId}
+     * Персонаж авторизованного аккаунта в городе.
+     * 204 No Content, если персонажа в этом городе ещё нет: для онбординга это
      * нормальное состояние, а не ошибка (фронт показывает «Создать персонажа»).
      * Вызывается до создания персонажа, поэтому проверяем
      * владение аккаунтом (userId из запроса), а не персонажем.
      */
     @GetMapping("/{userId}/characters")
-    public ResponseEntity<ChatUser> getChatUserByUserIdAndDistrict(
+    public ResponseEntity<ChatUser> getChatUserByUserIdAndCity(
             @PathVariable Long userId,
-            @RequestParam Long districtId,
+            @RequestParam Long cityId,
             Principal principal) {
         chatUserService.assertAccountIsSelfOrAdmin(principal.getName(), userId);
-        return chatUserService.findChatUserByUserIdAndDistrictId(userId, districtId)
+        return chatUserService.findChatUserByUserIdAndCityId(userId, cityId)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
@@ -78,7 +78,7 @@ public class ChatUserController {
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         return chatUserService.getTopChatUsers(
-                chatUserService.getChatUserById(characterId).getDistrictId());
+                chatUserService.getChatUserById(characterId).getCityId());
     }
 
     /** Порог XP следующего уровня персонажа*/
@@ -88,34 +88,34 @@ public class ChatUserController {
         return chatUserService.getChatUserXpThresholdById(id);
     }
 
-    /** Список персонажей района — для админской таблицы. */
-    @GetMapping("/district/{districtId}")
-    public ResponseEntity<List<ChatUser>> listDistrictCharacters(
-            @PathVariable Long districtId,
+    /** Список персонажей города — для админской таблицы. */
+    @GetMapping("/city/{cityId}")
+    public ResponseEntity<List<ChatUser>> listCityCharacters(
+            @PathVariable Long cityId,
             Principal principal) {
         if (isNotAdmin(principal)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(chatUserService.listByDistrict(districtId));
+        return ResponseEntity.ok(chatUserService.listByCity(cityId));
     }
 
-    @GetMapping("/district/{districtId}/mayor")
-    public ResponseEntity<DistrictMayorView> getDistrictMayor(
-            @PathVariable Long districtId,
+    @GetMapping("/city/{cityId}/mayor")
+    public ResponseEntity<CityMayorView> getCityMayor(
+            @PathVariable Long cityId,
             @RequestParam Long characterId,
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        if (!districtId.equals(chatUserService.getChatUserById(characterId).getDistrictId())) {
-            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        if (!cityId.equals(chatUserService.getChatUserById(characterId).getCityId())) {
+            throw new AccessDeniedException("Доступ к данным другого города запрещён");
         }
-        return chatUserService.findMayorByDistrictId(districtId)
+        return chatUserService.findMayorByCityId(cityId)
                 .map(mayor -> ResponseEntity.ok(
-                        new DistrictMayorView(mayor.getId(), mayor.getCharacterName())))
+                        new CityMayorView(mayor.getId(), mayor.getCharacterName())))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /**
-     * Создать персонажа в указанном районе — для своего аккаунта
+     * Создать персонажа в указанном городе — для своего аккаунта
      * или для любого, если вызывающий ADMIN.
      */
     @PostMapping("/{userId}/characters")

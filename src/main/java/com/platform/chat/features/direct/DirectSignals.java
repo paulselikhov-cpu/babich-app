@@ -18,7 +18,7 @@ class DirectSignals {
     @TransactionalEventListener
     public void publish(Changed event) {
         for (Recipient recipient : event.recipients()) {
-            messaging.convertAndSendToUser(recipient.username(), "/queue/direct." + recipient.characterId(), event.change());
+            messaging.convertAndSendToUser(recipient.username(), "/exchange/amq.direct/direct." + recipient.characterId(), event.change());
         }
     }
 }

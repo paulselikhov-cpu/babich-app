@@ -2,7 +2,7 @@ package com.platform.chat.domain.location.entity;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.wallet.entity.Wallet;
@@ -17,7 +17,7 @@ import java.util.List;
 
 /**
  * Локация — может быть как пользовательской (созданной игроком), так и системной
- * (принадлежит району, создаётся сидером автоматически).
+ * (принадлежит городу, создаётся сидером автоматически).
  *
  * Пользовательская локация:
  * - Создаётся игроком из LocationTemplate по адресу /chat/location/create
@@ -26,11 +26,11 @@ import java.util.List;
  * - Пример: "Квартира Ивана", "Клуб 'Рюмочная'"
  *
  * Системная локация ({@link LocationType#SYSTEM}):
- * - Создаётся `data.sql` при инициализации района
+ * - Создаётся `data.sql` при инициализации города
  * - Владелец может обозначать текущего ответственного; invite_code отсутствует
  * - Её конкретный вид задаётся полем {@code code}
  *   (см. {@link com.platform.chat.domain.location.enums.SystemLocationCode})
- * - Доступна жителям района без приглашения, когда район её открыл
+ * - Доступна жителям города без приглашения, когда город её открыл
  * - Пример: "Мэрия" (CITY_HALL), "Площадь Ленина" (LENIN_SQUARE)
  *
  * <p>Отличие системной от пользовательской определяется полем {@link #type},
@@ -40,9 +40,10 @@ import java.util.List;
 @Entity
 @Table(
         name = "locations",
+        indexes = @Index(name = "ix_locations_place", columnList = "place_id"),
         uniqueConstraints = @UniqueConstraint(
-                name = "uq_locations_district_code",
-                columnNames = {"district_id", "code"}
+                name = "uq_locations_city_code",
+                columnNames = {"city_id", "code"}
         )
 )
 public class Location {
@@ -70,13 +71,13 @@ public class Location {
     private ChatUser owner;
 
     /**
-     * Район, в котором находится эта локация.
-     * Каждая локация (и пользовательская, и системная) всегда привязана к району.
+     * Город, в котором находится эта локация.
+     * Каждая локация (и пользовательская, и системная) всегда привязана к городу.
      */
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "district_id", nullable = false)
-    private District district;
+    @JoinColumn(name = "city_id", nullable = false)
+    private City city;
 
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -105,10 +106,10 @@ public class Location {
     /**
      * Код локации — то, что определяет конкретную локацию.
      *
-     * <p>Уникален в пределах района: {@code UNIQUE (district_id, code)}.
-     * Район работает как «сервер» в онлайн-игре — у каждого района своя
-     * «Площадь Ленина», и персонаж подключён ровно к одному району.
-     * Поэтому код резолвится только внутри района текущего персонажа.</p>
+     * <p>Уникален в пределах города: {@code UNIQUE (city_id, code)}.
+     * Город работает как «сервер» в онлайн-игре — у каждого города своя
+     * «Площадь Ленина», и персонаж подключён ровно к одному городу.
+     * Поэтому код резолвится только внутри города текущего персонажа.</p>
      *
      * <p>У системных локаций — одна из констант {@link com.platform.chat.domain.location.enums.SystemLocationCode}
      * (задаётся сидером). У пользовательских — код, придуманный игроком при
@@ -133,7 +134,7 @@ public class Location {
 
     /**
      * Накопленный XP локации как игрового объекта. Значение задаётся
-     * администратором района; уровень вычисляется из XP и отдельно не хранится.
+     * администратором города; уровень вычисляется из XP и отдельно не хранится.
      */
     @Column(name = "xp_location", nullable = false)
     private Long xpLocation = 0L;

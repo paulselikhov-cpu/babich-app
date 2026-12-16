@@ -39,16 +39,16 @@ public class NotificationEventListener {
     private final SimpMessagingTemplate messagingTemplate;
 
     /**
-     * Старт выборов мэра — уведомить всех жителей района.
+     * Старт выборов мэра — уведомить всех жителей города.
      * Срабатывает по ElectionStartedEvent после коммита транзакции инициации
      * (аналогично {@link #onElectionClosed}).
      */
     @ApplicationModuleListener
     public void onElectionStarted(ElectionStartedEvent event) {
-        Long districtId = event.getScopeId();
-        List<ChatUser> residents = chatUserRepository.findByDistrictId(districtId);
+        Long cityId = event.getScopeId();
+        List<ChatUser> residents = chatUserRepository.findByCityId(cityId);
         if (residents.isEmpty()) {
-            log.info("No residents in district {}, skip election-start notifications", districtId);
+            log.info("No residents in city {}, skip election-start notifications", cityId);
             return;
         }
 
@@ -66,10 +66,10 @@ public class NotificationEventListener {
 
         // Ссылка «Перейти к выборам» на фронте строится из этих данных:
         // code площади Ленина + id экрана раздела фичи локации.
-        // Передаём code (а не id): код уникален в пределах района, и фронт
+        // Передаём code (а не id): код уникален в пределах города, и фронт
         // адресует локацию именно им (/chat/location/:code/feature/:screenId).
         String leninSquareCode = locationRepository
-                .findByDistrictIdAndCode(districtId, SystemLocationCode.LENIN_SQUARE)
+                .findByCityIdAndCode(cityId, SystemLocationCode.LENIN_SQUARE)
                 .map(Location::getCode)
                 .orElse(null);
         Map<String, Object> data = Map.of(
@@ -83,21 +83,21 @@ public class NotificationEventListener {
 
             messagingTemplate.convertAndSendToUser(
                     resident.getUsername(),
-                    "/queue/notifications." + resident.getId(),
+                    "/exchange/amq.direct/notifications." + resident.getId(),
                     NotificationResponse.from(notification)
             );
         }
 
-        log.info("Election start delivered: districtId={}, recipients={}, pollId={}",
-                districtId, residents.size(), pollId);
+        log.info("Election start delivered: cityId={}, recipients={}, pollId={}",
+                cityId, residents.size(), pollId);
     }
 
     /**
-     * Закрытие выборов мэра — уведомить всех жителей района.
+     * Закрытие выборов мэра — уведомить всех жителей города.
      * AFTER_COMMIT: срабатывает после успешного коммита транзакции, в которой
      * ElectionService закрыл голосование и назначил мэра.
      *
-     * WS-пуш идёт в /user/{username}/queue/notifications — principal у нас
+     * WS-пуш идёт в /user/{username}/exchange/amq.direct/notifications — principal у нас
      * username (JwtChannelInterceptor), а не characterId. Все остальные
      * user-queue в проекте (unread-updates) работают по username.
      *
@@ -113,10 +113,10 @@ public class NotificationEventListener {
      */
     @ApplicationModuleListener
     public void onElectionClosed(ElectionClosedEvent event) {
-        Long districtId = event.getScopeId();
-        List<ChatUser> residents = chatUserRepository.findByDistrictId(districtId);
+        Long cityId = event.getScopeId();
+        List<ChatUser> residents = chatUserRepository.findByCityId(cityId);
         if (residents.isEmpty()) {
-            log.info("No residents in district {}, skip election notifications", districtId);
+            log.info("No residents in city {}, skip election notifications", cityId);
             return;
         }
 
@@ -130,13 +130,13 @@ public class NotificationEventListener {
 
             messagingTemplate.convertAndSendToUser(
                     resident.getUsername(),
-                    "/queue/notifications." + resident.getId(),
+                    "/exchange/amq.direct/notifications." + resident.getId(),
                     NotificationResponse.from(notification)
             );
         }
 
-        log.info("Election result delivered: districtId={}, recipients={}, pollId={}",
-                districtId, residents.size(), pollId);
+        log.info("Election result delivered: cityId={}, recipients={}, pollId={}",
+                cityId, residents.size(), pollId);
     }
 
     /**
@@ -194,7 +194,7 @@ public class NotificationEventListener {
 
         messagingTemplate.convertAndSendToUser(
                 character.getUsername(),
-                "/queue/notifications." + character.getId(),
+                "/exchange/amq.direct/notifications." + character.getId(),
                 NotificationResponse.from(notification)
         );
 

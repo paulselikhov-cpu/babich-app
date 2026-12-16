@@ -2,7 +2,7 @@ package com.platform.chat.features.worldPurchase;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
 import com.platform.chat.domain.location.port.LocationVisitPolicy;
@@ -58,22 +58,22 @@ class MapPurchaseServiceTest {
     @CsvSource({"PUBLIC-5,Недостаточно монет", "BUSINESS-5,Предложение изменилось"})
     void refusesInvalidPurchaseWithoutCreatingOrCharging(String offerId, String reason) {
         var character = new ChatUser();
-        character.setDistrictId(2L);
+        character.setCityId(2L);
         var wallet = Wallet.userWallet(10L);
         ReflectionTestUtils.setField(wallet, "id", 3L);
         character.setWallet(wallet);
-        var district = new District();
-        district.setDistrictLevel(1);
+        var city = new City();
+        city.setCityLevel(1);
         var plot = new MapLayout.Plot("lot", "zone", "Address", null, null, List.of(), "node", null);
         var template = new LocationTemplate();
         template.setId(5L);
         template.setCode("HOUSE");
         template.setPriceCoin(100L);
         when(characters.findByIdForUpdate(7L)).thenReturn(Optional.of(character));
-        when(places.lockInDistrict(9L, 2L)).thenReturn(Optional.of(place));
+        when(places.lockInCity(9L, 2L)).thenReturn(Optional.of(place));
         when(place.getId()).thenReturn(9L);
         when(place.getLayoutKey()).thenReturn("lot");
-        when(place.getDistrict()).thenReturn(district);
+        when(place.getCity()).thenReturn(city);
         when(layout.plot("lot")).thenReturn(plot);
         when(templates.findAll()).thenReturn(List.of(template));
         if (offerId.equals("PUBLIC-5")) {

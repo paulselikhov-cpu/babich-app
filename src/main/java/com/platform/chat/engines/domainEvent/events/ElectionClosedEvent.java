@@ -14,7 +14,7 @@ import java.util.Map;
  * Событие закрытия выборов мэра.
  * Публикуется ElectionService после обработки результата.
  * Подписчик (NotificationEventListener) сохраняет уведомления
- * жителям района и шлёт WS-пуш.
+ * жителям города и шлёт WS-пуш.
  *
  * <p>Вычисляемые геттеры {@code getPollId()}/{@code getWinnerName()}
  * помечены {@code @JsonIgnore}: при сериализации события в event_publication
@@ -24,13 +24,13 @@ import java.util.Map;
  */
 public class ElectionClosedEvent extends DomainEvent {
 
-    public ElectionClosedEvent(Long districtId, Long pollId, String winnerName) {
+    public ElectionClosedEvent(Long cityId, Long pollId, String winnerName) {
         super(
                 EventType.ELECTION_CLOSED,
                 null, // actorId — закрытие может идти по таймеру, актор неизвестен
                 null, // targetId
-                ScopeType.DISTRICT,
-                districtId,
+                ScopeType.CITY,
+                cityId,
                 buildPayload(pollId, winnerName)
         );
     }

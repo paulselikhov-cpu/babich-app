@@ -14,12 +14,12 @@ import java.util.Map;
  * ChatUser (одобрение заявки, админская правка полей и т.п.).
  *
  * <p>Подписчик ({@code CharacterUpdatedEventListener}) шлёт WS-пуш владельцу
- * конкретного персонажа в {@code /user/{username}/queue/character-updated},
+ * конкретного персонажа в {@code /user/{username}/exchange/amq.direct/character-updated},
  * чтобы фронт перезагрузил {@code currentChatUser} без F5.</p>
  *
  * <p>Адресация — по внутреннему {@code characterId} (ChatUser.id), а не по
  * внешнему User.id: у пользователя может быть несколько персонажей (по одному
- * на район), и обновляться должен только изменённый. В payload данных нет —
+ * на город), и обновляться должен только изменённый. В payload данных нет —
  * слушателю достаточно id, полный профиль фронт получает через refresh().</p>
  */
 public class CharacterUpdatedEvent extends DomainEvent {

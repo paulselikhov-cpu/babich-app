@@ -1,7 +1,7 @@
 @org.springframework.modulith.ApplicationModule(allowedDependencies = {
         "auth::JwtService",
         "chat.domain.chatUser",
-        "chat.domain.district",
+        "chat.domain.city",
         "chat.domain.location",
         "chat.domain.worldMap"
 })

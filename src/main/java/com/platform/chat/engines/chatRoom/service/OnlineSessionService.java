@@ -1,6 +1,7 @@
 package com.platform.chat.engines.chatRoom.service;
 
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
+import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.room.repository.RoomRepository;
@@ -23,7 +24,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
 
 @Service
 @RequiredArgsConstructor
@@ -37,7 +37,7 @@ public class OnlineSessionService implements TickHandler {
     private final LocationVisitPolicy visits;
     private final SimpMessagingTemplate messaging;
     private final ApplicationEventPublisher events;
-    private final AtomicLong revisions = new AtomicLong();
+    private final WorldRealtimeRevisions revisions;
 
     public record PresenceSnapshot(long version, List<OnlineSessionsResponse> occupants) {}
     public record AppOnlineChanged(Long characterId) {}
@@ -60,7 +60,7 @@ public class OnlineSessionService implements TickHandler {
             var affected = new TreeSet<Long>();
             affected.add(characterId);
             if (previousCharacter != null) affected.add(previousCharacter);
-            affected.forEach(id -> reconcile(id, now));
+            reconcileAll(affected, now);
         } else if (!active || !wasActive) {
             reconcile(characterId, now);
         }
@@ -105,7 +105,7 @@ public class OnlineSessionService implements TickHandler {
     public void onTick() {
         Instant now = Instant.now();
         Instant purgeBefore = now.minusSeconds(TIMEOUT_SECONDS);
-        Set<Long> affected = new TreeSet<>();
+        SortedSet<Long> affected = new TreeSet<>();
         for (var sessionId : connections.findExpiredSessionIds(now, purgeBefore)) {
             connections.lockSession(sessionId)
                     .filter(current -> !current.getExpiresAt().isAfter(now))
@@ -118,10 +118,8 @@ public class OnlineSessionService implements TickHandler {
                     });
         }
         connections.flush();
-        affected.forEach(id -> {
-            reconcile(id, now);
-            notifyIfOffline(id, now);
-        });
+        reconcileAll(affected, now);
+        affected.forEach(id -> notifyIfOffline(id, now));
     }
 
     @TransactionalEventListener
@@ -137,8 +135,16 @@ public class OnlineSessionService implements TickHandler {
     }
 
     private void reconcile(Long characterId, Instant now) {
-        var character = characters.findByIdForUpdate(characterId).orElse(null);
-        if (character == null) return;
+        characters.findByIdForUpdate(characterId).ifPresent(character -> reconcile(character, characterId, now));
+    }
+
+    private void reconcileAll(SortedSet<Long> ids, Instant now) {
+        Map<Long, ChatUser> locked = new LinkedHashMap<>();
+        for (Long id : ids) characters.findByIdForUpdate(id).ifPresent(character -> locked.put(id, character));
+        locked.forEach((id, character) -> reconcile(character, id, now));
+    }
+
+    private void reconcile(ChatUser character, Long characterId, Instant now) {
         var row = presence.findByCharacterId(characterId).orElse(null);
         var visit = connections.existsByCharacterIdAndExpiresAtAfter(characterId, now) ? visits.currentVisit(characterId) : null;
         Long oldLocation = row == null ? null : row.getLocation().getId();
@@ -157,18 +163,18 @@ public class OnlineSessionService implements TickHandler {
             row.setRoom(visit.roomId() == null ? null : rooms.getReferenceById(visit.roomId()));
             presence.save(row);
         }
+        long version = revisions.next();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 boolean locationChanged = !Objects.equals(oldLocation, newLocation);
-                if (oldLocation != null && locationChanged) publish(oldLocation, characterId, false, null, true);
-                if (newLocation != null) publish(newLocation, characterId, true, newRoom, locationChanged);
+                if (oldLocation != null && locationChanged) publish(oldLocation, characterId, false, null, true, version);
+                if (newLocation != null) publish(newLocation, characterId, true, newRoom, locationChanged, version);
             }
         });
     }
 
-    private void publish(Long locationId, Long characterId, boolean online, Long roomId, boolean countChanged) {
-        long version = revisions.incrementAndGet();
+    private void publish(Long locationId, Long characterId, boolean online, Long roomId, boolean countChanged, long version) {
         messaging.convertAndSend("/topic/location." + locationId + ".presence",
                 new OnlineSessionsResponse(characterId, online, roomId, version));
         if (countChanged) {
@@ -179,14 +185,14 @@ public class OnlineSessionService implements TickHandler {
 
     @Transactional(readOnly = true)
     public PresenceSnapshot snapshot(Long locationId) {
-        long version = revisions.get();
+        long version = revisions.current();
         return new PresenceSnapshot(version, presence.findLiveByLocationId(locationId, Instant.now()).stream()
                 .map(row -> new OnlineSessionsResponse(row.getCharacterId(), true,
                         row.getRoom() == null ? null : row.getRoom().getId(), version)).toList());
     }
 
     public long presenceVersion() {
-        return revisions.get();
+        return revisions.current();
     }
 
     public long getOnlineCount(Long locationId) {

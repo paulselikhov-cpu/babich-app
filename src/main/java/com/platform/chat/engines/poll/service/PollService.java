@@ -21,9 +21,9 @@ import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.dto.DistrictSettingsDto;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.service.DistrictSettingsService;
+import com.platform.chat.domain.city.dto.CitySettingsDto;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.service.CitySettingsService;
 
 
 import lombok.RequiredArgsConstructor;
@@ -50,65 +50,65 @@ public class PollService {
     private final PollRepository pollRepository;
     private final PollCandidateRepository candidateRepository;
     private final PollVoteRepository voteRepository;
-    private final DistrictRepository districtRepository;
+    private final CityRepository cityRepository;
     private final LocationRepository locationRepository;
     private final ChatUserRepository chatUserRepository;
     private final ScheduledCheckService scheduledCheckService;
-    private final DistrictSettingsService districtSettingsService;
+    private final CitySettingsService citySettingsService;
 
     // ===== Создание голосования =====
 
     /**
-     * Создать выборы мэра для района.
+     * Создать выборы мэра для города.
      * Статус: PENDING. Начинается немедленно, заканчивается через 24 часа.
      */
     @Transactional
-    public Poll createMayorElection(Long districtId, Long initiatorCharacterId) {
-        // Проверить, что район существует
-        districtRepository.findById(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
+    public Poll createMayorElection(Long cityId, Long initiatorCharacterId) {
+        // Проверить, что город существует
+        cityRepository.findById(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
         if (initiatorCharacterId != null) {
-            requireCharacterInDistrict(initiatorCharacterId, districtId);
+            requireCharacterInCity(initiatorCharacterId, cityId);
         }
 
         boolean hasMayor = !chatUserRepository
-                .findByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR).isEmpty();
+                .findByCityIdAndCivicRole(cityId, CivicRole.MAYOR).isEmpty();
         if (hasMayor) {
-            throw new IllegalStateException("В районе уже есть мэр, выборы недоступны");
+            throw new IllegalStateException("В городе уже есть мэр, выборы недоступны");
         }
 
-        // Не запускаем параллельные выборы в одном районе.
+        // Не запускаем параллельные выборы в одном городе.
         boolean hasActiveElection = pollRepository.findByScopeTypeAndScopeId(
-                        ScopeType.DISTRICT, districtId).stream()
+                        ScopeType.CITY, cityId).stream()
                 .anyMatch(p -> p.getPollType() == PollType.ELECTION
                         && (p.getStatus() == PollStatus.ACTIVE || p.getStatus() == PollStatus.PENDING));
         if (hasActiveElection) {
-            throw new IllegalStateException("В районе уже идут выборы мэра");
+            throw new IllegalStateException("В городе уже идут выборы мэра");
         }
 
         Location leninSquare = locationRepository
-                .findByDistrictIdAndCode(districtId, SystemLocationCode.LENIN_SQUARE)
-                .orElseThrow(() -> new IllegalStateException("Площадь Ленина не найдена в районе: " + districtId));
+                .findByCityIdAndCode(cityId, SystemLocationCode.LENIN_SQUARE)
+                .orElseThrow(() -> new IllegalStateException("Площадь Ленина не найдена в городе: " + cityId));
 
-        // Настройки района (длительность, окно «живого», кворум, число слотов)
-        DistrictSettingsDto districtSettings = districtSettingsService.getSettings(districtId);
+        // Настройки города (длительность, окно «живого», кворум, число слотов)
+        CitySettingsDto citySettings = citySettingsService.getSettings(cityId);
         PollSettingsDto settings = new PollSettingsDto(
-                districtSettings.electionDurationHours(),
-                districtSettings.electionAliveWindowDays(),
-                districtSettings.electionQuorumPercent(),
-                districtSettings.electionMaxCandidates()
+                citySettings.electionDurationHours(),
+                citySettings.electionAliveWindowDays(),
+                citySettings.electionQuorumPercent(),
+                citySettings.electionMaxCandidates()
         );
         int maxCandidates = Math.max(1, settings.maxCandidates());
 
-        // Кворум = X% от живых участников района (за последние N суток по настройкам)
-        long aliveCount = chatUserRepository.countByDistrictIdAndLastSeenAfter(
-                districtId, LocalDateTime.now().minusDays(settings.aliveWindowDays()));
+        // Кворум = X% от живых участников города (за последние N суток по настройкам)
+        long aliveCount = chatUserRepository.countByCityIdAndLastSeenAfter(
+                cityId, LocalDateTime.now().minusDays(settings.aliveWindowDays()));
         int quorumThreshold = Math.max(1, (int) Math.ceil(aliveCount * settings.quorumPercent() / 100.0));
 
         Instant now = Instant.now();
         Poll poll = new Poll();
-        poll.setScopeType(ScopeType.DISTRICT);
-        poll.setScopeId(districtId);
+        poll.setScopeType(ScopeType.CITY);
+        poll.setScopeId(cityId);
         poll.setLocationId(leninSquare.getId());
         poll.setPollType(PollType.ELECTION);
         poll.setHasCandidates(true);
@@ -149,7 +149,7 @@ public class PollService {
             candidateRepository.save(slot);
         }
 
-        log.info("Election created: pollId={}, districtId={}, initiator={}", poll.getId(), districtId, initiatorCharacterId);
+        log.info("Election created: pollId={}, cityId={}, initiator={}", poll.getId(), cityId, initiatorCharacterId);
         return poll;
     }
 
@@ -165,7 +165,7 @@ public class PollService {
         if (poll.getStatus() != PollStatus.ACTIVE) {
             throw new IllegalStateException("Голосование не активно");
         }
-        requireElectionCharacterInDistrict(poll, characterId);
+        requireElectionCharacterInCity(poll, characterId);
         if (!poll.isHasCandidates()) {
             throw new IllegalStateException("В этом голосовании нет кандидатов");
         }
@@ -203,7 +203,7 @@ public class PollService {
         if (poll.getStatus() != PollStatus.ACTIVE) {
             throw new IllegalStateException("Голосование не активно");
         }
-        requireElectionCharacterInDistrict(poll, characterId);
+        requireElectionCharacterInCity(poll, characterId);
 
         // Проверить кандидата
         PollCandidate candidate = candidateRepository.findById(candidateId)
@@ -285,8 +285,8 @@ public class PollService {
         return candidateRepository.findByPollId(pollId);
     }
 
-    public List<Poll> findByDistrict(Long districtId) {
-        return pollRepository.findByScopeTypeAndScopeId(ScopeType.DISTRICT, districtId);
+    public List<Poll> findByCity(Long cityId) {
+        return pollRepository.findByScopeTypeAndScopeId(ScopeType.CITY, cityId);
     }
 
     public boolean hasVoted(Long pollId, Long characterId) {
@@ -297,17 +297,17 @@ public class PollService {
         return voteRepository.sumVoteWeightByPollId(pollId);
     }
 
-    private void requireCharacterInDistrict(Long characterId, Long districtId) {
+    private void requireCharacterInCity(Long characterId, Long cityId) {
         ChatUser character = chatUserRepository.findById(characterId)
                 .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден: " + characterId));
-        if (!districtId.equals(character.getDistrictId())) {
-            throw new IllegalArgumentException("Персонаж не состоит в районе этого голосования");
+        if (!cityId.equals(character.getCityId())) {
+            throw new IllegalArgumentException("Персонаж не состоит в городе этого голосования");
         }
     }
 
-    private void requireElectionCharacterInDistrict(Poll poll, Long characterId) {
-        if (poll.getPollType() == PollType.ELECTION && poll.getScopeType() == ScopeType.DISTRICT) {
-            requireCharacterInDistrict(characterId, poll.getScopeId());
+    private void requireElectionCharacterInCity(Poll poll, Long characterId) {
+        if (poll.getPollType() == PollType.ELECTION && poll.getScopeType() == ScopeType.CITY) {
+            requireCharacterInCity(characterId, poll.getScopeId());
         }
     }
 }

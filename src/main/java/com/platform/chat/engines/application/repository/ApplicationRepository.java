@@ -11,12 +11,12 @@ import java.util.List;
 public interface ApplicationRepository extends JpaRepository<Application, Long> {
 
     List<Application> findByUserIdOrderByCreatedAtDesc(Long userId);
-    List<Application> findByUserIdAndDistrictIdOrderByCreatedAtDesc(Long userId, Long districtId);
+    List<Application> findByUserIdAndCityIdOrderByCreatedAtDesc(Long userId, Long cityId);
 
     /** Все заявки, свежие сверху. */
     List<Application> findAllByOrderByCreatedAtDesc();
 
-    List<Application> findAllByDistrictIdOrderByCreatedAtDesc(Long districtId);
+    List<Application> findAllByCityIdOrderByCreatedAtDesc(Long cityId);
 
     /** Есть ли незакрытая заявка ТИПА у конкретного персонажа (адресно). */
     boolean existsByCharacterIdAndTypeAndStatus(Long characterId, ApplicationType type, ApplicationStatus status);

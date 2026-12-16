@@ -26,7 +26,7 @@ import java.util.List;
  * ({@code ApplicationSubmissionService}, ядро процесса), а наружу отдаются DTO,
  * не JPA-entity.
  *
- * <p>Список заявок доступен мэру своего района и сотрудникам платформы.</p>
+ * <p>Список заявок доступен мэру своего города и сотрудникам платформы.</p>
  */
 @RestController
 @RequestMapping("/api/applications")
@@ -57,7 +57,7 @@ public class ApplicationController {
         return ResponseEntity.ok(ApplicationSummary.from(moderationService.approve(id, resolver)));
     }
 
-    /** Отклонить заявку мэру своего района или сотруднику платформы. */
+    /** Отклонить заявку мэру своего города или сотруднику платформы. */
     @PostMapping("/{id}/reject")
     public ResponseEntity<ApplicationSummary> rejectApplication(
             @PathVariable Long id,
@@ -72,11 +72,11 @@ public class ApplicationController {
             @RequestParam Long characterId, Principal principal) {
         ChatUser character = requireCharacter(principal, characterId);
         return ResponseEntity.ok(queryService.getMyApplications(
-                character.getUserId(), character.getDistrictId()));
+                character.getUserId(), character.getCityId()));
     }
 
     /**
-     * Мэр видит заявки своего района; ADMIN/MODERATOR — заявки всех районов.
+     * Мэр видит заявки своего города; ADMIN/MODERATOR — заявки всех городов.
      */
     @GetMapping("/all")
     public ResponseEntity<List<ApplicationView>> getAllApplications(
@@ -86,9 +86,9 @@ public class ApplicationController {
         if (chatUserService.isPlatformStaff(principal.getName())) {
             applications = queryService.getAllApplications();
         } else if (actor.getCivicRole() == CivicRole.MAYOR) {
-            applications = moderationService.getApplicationsByDistrictId(actor.getDistrictId());
+            applications = moderationService.getApplicationsByCityId(actor.getCityId());
         } else {
-            throw new AccessDeniedException("Доступно только мэру района и сотрудникам платформы");
+            throw new AccessDeniedException("Доступно только мэру города и сотрудникам платформы");
         }
         return ResponseEntity.ok(viewAssembler.assemble(applications));
     }
@@ -105,7 +105,7 @@ public class ApplicationController {
     }
 
     /**
-     * Модерация доступна мэру своего района и сотрудникам платформы.
+     * Модерация доступна мэру своего города и сотрудникам платформы.
      * AccessDeniedException → 403 (см. GlobalExceptionHandler), фронт по 403
      * показывает «нет доступа».
      */
@@ -117,9 +117,9 @@ public class ApplicationController {
             return chatUserService.getPlatformStaffCharacter(principal.getName());
         }
 
-        Long districtId = moderationService.getApplicationDistrictId(applicationId);
-        ChatUser actor = chatUserService.getChatUserByUserNameAndDistrict(
-                principal.getName(), districtId);
+        Long cityId = moderationService.getApplicationCityId(applicationId);
+        ChatUser actor = chatUserService.getChatUserByUserNameAndCity(
+                principal.getName(), cityId);
         if (actor.getCivicRole() != CivicRole.MAYOR) {
             throw new AccessDeniedException("Нет прав сотрудника мэрии");
         }

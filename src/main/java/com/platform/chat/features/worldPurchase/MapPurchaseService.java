@@ -2,7 +2,7 @@ package com.platform.chat.features.worldPurchase;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.service.DistrictMapChanges;
+import com.platform.chat.domain.city.service.CityMapChanges;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
@@ -53,13 +53,13 @@ class MapPurchaseService {
     private final LocationPaymentPort payment;
     private final PurchaseReceiptRepository receipts;
     private final MapLayoutCatalog layout;
-    private final DistrictMapChanges mapChanges;
+    private final CityMapChanges mapChanges;
     private final ObjectMapper json;
 
     @Transactional(readOnly = true)
     public Offers offers(Long characterId, Long placeId, Long unitId) {
         ChatUser character = characters.findById(characterId).orElseThrow(MapPurchaseService::missing);
-        Place place = places.findByIdAndDistrictId(placeId, character.getDistrictId()).orElseThrow(MapPurchaseService::missing);
+        Place place = places.findByIdAndCityId(placeId, character.getCityId()).orElseThrow(MapPurchaseService::missing);
         Unit unit = unitId == null ? null : units.findByIdAndPlaceId(unitId, placeId).orElseThrow(MapPurchaseService::missing);
         return new Offers(character.getWallet().getBalance(), availableOffers(place, unit));
     }
@@ -74,7 +74,7 @@ class MapPurchaseService {
             if (!receipt.getFingerprint().equals(fingerprint)) throw conflict("Запрос уже использован");
             return result(receipt);
         }
-        Place place = places.lockInDistrict(request.placeId(), character.getDistrictId()).orElseThrow(MapPurchaseService::missing);
+        Place place = places.lockInCity(request.placeId(), character.getCityId()).orElseThrow(MapPurchaseService::missing);
         Unit unit = request.unitId() == null ? null
                 : units.lockInPlace(request.unitId(), place.getId()).orElseThrow(MapPurchaseService::missing);
         visits.requirePurchasePosition(characterId, place.getId(), unit == null ? null : unit.getEntrance().getId());
@@ -104,7 +104,7 @@ class MapPurchaseService {
         }
         var saved = receipts.save(new PurchaseReceipt(characterId, request.requestId(), fingerprint, place.getId(),
                 buildingId, locationId, code, wallet.getBalance()));
-        mapChanges.changed(place.getDistrict().getId());
+        mapChanges.changed(place.getCity().getId());
         return result(saved);
     }
 
@@ -122,19 +122,19 @@ class MapPurchaseService {
     public Management listUnit(Long characterId, Long placeId, Long unitId, boolean listed) {
         var building = ownedBuilding(characterId, placeId);
         var place = building.getPlace();
-        places.lockInDistrict(placeId, place.getDistrict().getId()).orElseThrow(MapPurchaseService::missing);
+        places.lockInCity(placeId, place.getCity().getId()).orElseThrow(MapPurchaseService::missing);
         var unit = units.lockInPlace(unitId, placeId).orElseThrow(MapPurchaseService::missing);
         if (locations.existsByUnitId(unitId)) throw conflict("Помещение занято");
         if (unit.isListed() != listed) {
             unit.listForPurchase(listed);
-            mapChanges.changed(place.getDistrict().getId());
+            mapChanges.changed(place.getCity().getId());
         }
         return building(characterId, placeId);
     }
 
     private List<Offer> availableOffers(Place place, Unit unit) {
         var plot = layout.plot(place.getLayoutKey());
-        if (plot.systemCode() != null || layout.minimumLevel(plot) > place.getDistrict().getDistrictLevel()) return List.of();
+        if (plot.systemCode() != null || layout.minimumLevel(plot) > place.getCity().getCityLevel()) return List.of();
         if (unit == null) {
             if (plot.building() != null || buildings.findByPlaceId(place.getId()).isPresent()
                     || locations.existsByPlaceId(place.getId())) return List.of();

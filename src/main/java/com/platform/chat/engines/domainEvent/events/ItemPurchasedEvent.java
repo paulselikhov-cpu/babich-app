@@ -10,13 +10,13 @@ import com.platform.chat.engines.domainEvent.enums.ScopeType;
 import java.util.Map;
 
 public class ItemPurchasedEvent extends DomainEvent {
-    public ItemPurchasedEvent(Long characterId, Long districtId, Long locationId, Long totalAmount, Long itemCount) {
+    public ItemPurchasedEvent(Long characterId, Long cityId, Long locationId, Long totalAmount, Long itemCount) {
         super(
                 EventType.ITEM_PURCHASED,
                 characterId,
                 characterId,
-                ScopeType.DISTRICT,
-                districtId,
+                ScopeType.CITY,
+                cityId,
                 Map.of("locationId", locationId, "totalAmount", totalAmount, "itemCount", itemCount)
         );
     }

@@ -25,16 +25,16 @@ public class ApplicationModerationService {
     private final ApplicationService applicationService;
     private final ApplicationQueryService applicationQueryService;
 
-    public List<ApplicationSummary> getApplicationsByDistrictId(Long districtId) {
-        return applicationQueryService.getAllApplicationsByDistrictId(districtId);
+    public List<ApplicationSummary> getApplicationsByCityId(Long cityId) {
+        return applicationQueryService.getAllApplicationsByCityId(cityId);
     }
 
-    public Long getApplicationDistrictId(Long applicationId) {
-        Long districtId = requireApplication(applicationId).getDistrictId();
-        if (districtId == null) {
-            throw new IllegalStateException("У заявки не указан район");
+    public Long getApplicationCityId(Long applicationId) {
+        Long cityId = requireApplication(applicationId).getCityId();
+        if (cityId == null) {
+            throw new IllegalStateException("У заявки не указан город");
         }
-        return districtId;
+        return cityId;
     }
 
     @Transactional
@@ -42,7 +42,7 @@ public class ApplicationModerationService {
         Application application = requireApplication(applicationId);
         ResolutionScope scope = authorize(application, resolver);
         return applicationService.approveApplication(
-                applicationId, resolver.getId(), scope.districtId(), scope.mayorAction());
+                applicationId, resolver.getId(), scope.cityId(), scope.mayorAction());
     }
 
     @Transactional
@@ -50,7 +50,7 @@ public class ApplicationModerationService {
         Application application = requireApplication(applicationId);
         ResolutionScope scope = authorize(application, resolver);
         return applicationService.rejectApplication(
-                applicationId, reason, resolver.getId(), scope.districtId(), scope.mayorAction());
+                applicationId, reason, resolver.getId(), scope.cityId(), scope.mayorAction());
     }
 
     private Application requireApplication(Long applicationId) {
@@ -65,21 +65,21 @@ public class ApplicationModerationService {
         ChatUser applicant = applicantId == null
                 ? null
                 : chatUserRepository.findById(applicantId).orElse(null);
-        boolean sameDistrict = applicant != null
-                && resolver.getDistrictId().equals(applicant.getDistrictId());
-        boolean mayorAction = resolver.getCivicRole() == CivicRole.MAYOR && sameDistrict;
+        boolean sameCity = applicant != null
+                && resolver.getCityId().equals(applicant.getCityId());
+        boolean mayorAction = resolver.getCivicRole() == CivicRole.MAYOR && sameCity;
 
         if (!platformStaff && !mayorAction) {
             throw new AccessDeniedException(
-                    "Модерация доступна мэру своего района и сотрудникам платформы");
+                    "Модерация доступна мэру своего города и сотрудникам платформы");
         }
 
         return new ResolutionScope(
-                resolver.getDistrictId(),
+                resolver.getCityId(),
                 mayorAction
         );
     }
 
-    private record ResolutionScope(Long districtId, boolean mayorAction) {
+    private record ResolutionScope(Long cityId, boolean mayorAction) {
     }
 }

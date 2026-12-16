@@ -13,7 +13,7 @@ import java.util.Map;
 /**
  * Событие старта выборов мэра.
  * Публикуется ElectionService после инициации голосования.
- * Подписчик (NotificationEventListener) уведомляет жителей района
+ * Подписчик (NotificationEventListener) уведомляет жителей города
  * о начале выборов и шлёт WS-пуш.
  *
  * <p>{@code initiatorCharacterId} — персонаж, выдвинувший кандидатуру
@@ -26,13 +26,13 @@ import java.util.Map;
  */
 public class ElectionStartedEvent extends DomainEvent {
 
-    public ElectionStartedEvent(Long districtId, Long pollId, Long initiatorCharacterId) {
+    public ElectionStartedEvent(Long cityId, Long pollId, Long initiatorCharacterId) {
         super(
                 EventType.ELECTION_STARTED,
                 initiatorCharacterId, // actorId — тот, кто инициировал выборы
                 initiatorCharacterId, // targetId — первый кандидат
-                ScopeType.DISTRICT,
-                districtId,
+                ScopeType.CITY,
+                cityId,
                 buildPayload(pollId, initiatorCharacterId)
         );
     }

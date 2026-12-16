@@ -234,7 +234,7 @@ public class SocialService {
         if (first.getId().equals(second.getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите другого персонажа");
         }
-        if (!Objects.equals(first.getDistrictId(), second.getDistrictId())) {
+        if (!Objects.equals(first.getCityId(), second.getCityId())) {
             throw new AccessDeniedException("Персонаж находится в другом городе");
         }
     }

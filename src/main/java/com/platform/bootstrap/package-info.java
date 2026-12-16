@@ -3,7 +3,7 @@
                 "auth::entityUser",
                 "auth::userRepository",
                 "chat.domain.chatUser",
-                "chat.domain.district",
+                "chat.domain.city",
                 "chat.domain.location",
                 "chat.domain.room",
                 "chat.domain.wallet",

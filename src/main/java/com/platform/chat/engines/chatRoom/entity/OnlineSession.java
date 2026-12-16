@@ -13,7 +13,10 @@ import java.time.LocalDateTime;
 /** Проекция активного визита. По одной записи на персонажа с живыми сессиями приложения. */
 @Data
 @Entity
-@Table(name = "character_presence")
+@Table(name = "character_presence", indexes = {
+        @Index(name = "ix_character_presence_location", columnList = "location_id"),
+        @Index(name = "ix_character_presence_room", columnList = "room_id")
+})
 public class OnlineSession {
 
     @Id

@@ -26,9 +26,9 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
 
     // топ по рейтингу
     List<ChatUser> findAllByOrderByRatingDesc();
-    List<ChatUser> findByDistrictIdOrderByRatingDesc(Long districtId);
+    List<ChatUser> findByCityIdOrderByRatingDesc(Long cityId);
 
-    // найти всех персонажей пользователя (теперь может быть несколько — по одному на район)
+    // найти всех персонажей пользователя (теперь может быть несколько — по одному на город)
     @Query("SELECT c FROM ChatUser c WHERE c.userId = :userId")
     List<ChatUser> findAllByUserId(@Param("userId") Long userId);
 
@@ -41,37 +41,37 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
     @Query("SELECT c.wallet.balance FROM ChatUser c WHERE c.id = :id")
     Optional<Long> findCoinBalanceById(@Param("id") Long id);
 
-    // найти персонажа пользователя в конкретном районе
-    @Query("SELECT c FROM ChatUser c WHERE c.userId = :userId AND c.districtId = :districtId")
-    Optional<ChatUser> findByUserIdAndDistrictId(@Param("userId") Long userId, @Param("districtId") Long districtId);
+    // найти персонажа пользователя в конкретном городе
+    @Query("SELECT c FROM ChatUser c WHERE c.userId = :userId AND c.cityId = :cityId")
+    Optional<ChatUser> findByUserIdAndCityId(@Param("userId") Long userId, @Param("cityId") Long cityId);
 
-    // проверить существует ли персонаж у пользователя в районе
-    @Query("SELECT COUNT(c) > 0 FROM ChatUser c WHERE c.userId = :userId AND c.districtId = :districtId")
-    boolean existsByUserIdAndDistrictId(@Param("userId") Long userId, @Param("districtId") Long districtId);
+    // проверить существует ли персонаж у пользователя в городе
+    @Query("SELECT COUNT(c) > 0 FROM ChatUser c WHERE c.userId = :userId AND c.cityId = :cityId")
+    boolean existsByUserIdAndCityId(@Param("userId") Long userId, @Param("cityId") Long cityId);
 
-    // проверить уникальность имени персонажа в рамках района
-    @Query("SELECT COUNT(c) > 0 FROM ChatUser c WHERE c.characterName = :characterName AND c.districtId = :districtId")
-    boolean existsByCharacterNameAndDistrictId(@Param("characterName") String characterName, @Param("districtId") Long districtId);
+    // проверить уникальность имени персонажа в рамках города
+    @Query("SELECT COUNT(c) > 0 FROM ChatUser c WHERE c.characterName = :characterName AND c.cityId = :cityId")
+    boolean existsByCharacterNameAndCityId(@Param("characterName") String characterName, @Param("cityId") Long cityId);
 
     boolean existsByUserIdAndRole(Long userId, ChatRole role);
     boolean existsByUserIdAndRoleIn(Long userId, List<ChatRole> roles);
     boolean existsByUserIdAndCivicRole(Long userId, CivicRole civicRole);
 
-    // все персонажи района
-    List<ChatUser> findByDistrictId(Long districtId);
+    // все персонажи города
+    List<ChatUser> findByCityId(Long cityId);
 
-    List<ChatUser> findTop20ByDistrictIdAndCivicRoleNotAndCharacterNameStartingWithIgnoreCaseOrderByCharacterNameAsc(
-            Long districtId,
+    List<ChatUser> findTop20ByCityIdAndCivicRoleNotAndCharacterNameStartingWithIgnoreCaseOrderByCharacterNameAsc(
+            Long cityId,
             CivicRole civicRole,
             String characterNamePrefix
     );
 
-    List<ChatUser> findByDistrictIdAndCivicRole(Long districtId, CivicRole civicRole);
+    List<ChatUser> findByCityIdAndCivicRole(Long cityId, CivicRole civicRole);
 
-    Optional<ChatUser> findFirstByDistrictIdAndCivicRole(Long districtId, CivicRole civicRole);
+    Optional<ChatUser> findFirstByCityIdAndCivicRole(Long cityId, CivicRole civicRole);
 
-    boolean existsByDistrictIdAndCivicRoleAndIdNot(Long districtId, CivicRole civicRole, Long id);
+    boolean existsByCityIdAndCivicRoleAndIdNot(Long cityId, CivicRole civicRole, Long id);
 
-    // количество живых персонажей в районе (были онлайн последние 2 суток)
-    long countByDistrictIdAndLastSeenAfter(Long districtId, LocalDateTime since);
+    // количество живых персонажей в городе (были онлайн последние 2 суток)
+    long countByCityIdAndLastSeenAfter(Long cityId, LocalDateTime since);
 }

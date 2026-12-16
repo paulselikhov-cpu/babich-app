@@ -4,7 +4,7 @@
                 "chat.engines.scheduledCheck",
                 "chat.engines.domainEvent",
                 "chat.domain.chatUser",
-                "chat.domain.district",
+                "chat.domain.city",
         },
         type = ApplicationModule.Type.OPEN
 )

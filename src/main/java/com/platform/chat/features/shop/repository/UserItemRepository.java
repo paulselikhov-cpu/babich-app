@@ -28,13 +28,13 @@ public interface UserItemRepository extends JpaRepository<UserItem, Long> {
             INSERT INTO user_items (character_id, catalog_item_id, quantity)
             SELECT cu.id, :catalogItemId, :quantity
             FROM chat_users cu
-            WHERE cu.district_id = :districtId
+            WHERE cu.city_id = :cityId
               AND COALESCE(cu.civic_role, 'CITIZEN') <> 'MAYOR'
             ON CONFLICT (character_id, catalog_item_id)
             DO UPDATE SET quantity = user_items.quantity + EXCLUDED.quantity
             """, nativeQuery = true)
-    int grantItemToDistrictResidentsExceptMayor(
-            @Param("districtId") Long districtId,
+    int grantItemToCityResidentsExceptMayor(
+            @Param("cityId") Long cityId,
             @Param("catalogItemId") Long catalogItemId,
             @Param("quantity") long quantity
     );

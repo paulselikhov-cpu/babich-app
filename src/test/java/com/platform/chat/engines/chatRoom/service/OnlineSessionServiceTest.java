@@ -30,6 +30,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class OnlineSessionServiceTest {
     @Mock
+    private WorldRealtimeRevisions revisions;
+    @Mock
     private AppPresenceRepository connections;
     @Mock
     private ChatUserRepository characters;

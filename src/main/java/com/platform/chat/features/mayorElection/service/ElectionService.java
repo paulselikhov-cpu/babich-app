@@ -2,7 +2,7 @@ package com.platform.chat.features.mayorElection.service;
 
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.service.PollService;
-import com.platform.chat.engines.poll.dto.DistrictElectionView;
+import com.platform.chat.engines.poll.dto.CityElectionView;
 import com.platform.chat.engines.poll.entity.PollCandidate;
 import com.platform.chat.engines.poll.entity.PollVote;
 import com.platform.chat.engines.poll.enums.PollStatus;
@@ -16,10 +16,10 @@ import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.service.DistrictMayorActivityPolicy;
-import com.platform.chat.domain.district.service.DistrictSettingsService;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.service.CityMayorActivityPolicy;
+import com.platform.chat.domain.city.service.CitySettingsService;
 
 import com.platform.chat.engines.domainEvent.events.ElectionClosedEvent;
 import com.platform.chat.engines.domainEvent.events.ElectionStartedEvent;
@@ -42,7 +42,7 @@ import java.util.Map;
  * Не содержит бизнес-логики — делегирует в PollService.
  * После закрытия голосования результат обрабатывает PollResultDispatcher
  * (выбирает реализацию по PollType) и публикует ElectionClosedEvent —
- * уведомления жителям района и WS-пуш делает независимый подписчик,
+ * уведомления жителям города и WS-пуш делает независимый подписчик,
  * а не этот фасад напрямую.
  */
 @Service
@@ -55,62 +55,62 @@ public class ElectionService {
     private final PollResultDispatcher pollResultDispatcher;
     private final DomainEventPublisher eventPublisher;
     private final ChatUserService chatUserService;
-    private final DistrictSettingsService districtSettingsService;
+    private final CitySettingsService citySettingsService;
     private final ChatUserRepository chatUserRepository;
-    private final DistrictRepository districtRepository;
+    private final CityRepository cityRepository;
     private final SystemLocationOwnershipService systemLocationOwnershipService;
 
     /**
      * Шаг 1: Инициировать выборы.
-     * Персонаж initiatorCharacterId начинает выборы мэра в районе.
+     * Персонаж initiatorCharacterId начинает выборы мэра в городе.
      * Он автоматически становится первым кандидатом (слот 1).
      * Остальные 4 слота пустые — ждут кандидатов.
      *
-     * <p>Публикует ElectionStartedEvent — жителей района уведомляет
+     * <p>Публикует ElectionStartedEvent — жителей города уведомляет
      * NotificationEventListener через Notification + WS-пуш.</p>
      */
     @Transactional
-    public Poll initiateElection(Long districtId, Long initiatorCharacterId) {
-        log.info("===== Election initiated: districtId={}, initiator={} =====", districtId, initiatorCharacterId);
-        Poll poll = pollService.createMayorElection(districtId, initiatorCharacterId);
-        eventPublisher.publish(new ElectionStartedEvent(districtId, poll.getId(), initiatorCharacterId));
+    public Poll initiateElection(Long cityId, Long initiatorCharacterId) {
+        log.info("===== Election initiated: cityId={}, initiator={} =====", cityId, initiatorCharacterId);
+        Poll poll = pollService.createMayorElection(cityId, initiatorCharacterId);
+        eventPublisher.publish(new ElectionStartedEvent(cityId, poll.getId(), initiatorCharacterId));
         return poll;
     }
 
     /**
      * Снять бездействующего мэра и открыть новые выборы без кандидата-инициатора.
-     * Слот первого кандидата остаётся свободным для жителей района.
+     * Слот первого кандидата остаётся свободным для жителей города.
      */
     @Transactional
-    public void startInactivityElection(Long districtId, Instant expectedExpiry) {
-        District district = districtRepository.findByIdForUpdate(districtId)
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден: " + districtId));
-        Instant lastActivityAt = district.getMayorActivityUpdatedAt();
-        Instant actualExpiry = DistrictMayorActivityPolicy.expiresAt(
-                district.getMayorActivityPercent(), lastActivityAt);
+    public void startInactivityElection(Long cityId, Instant expectedExpiry) {
+        City city = cityRepository.findByIdForUpdate(cityId)
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
+        Instant lastActivityAt = city.getMayorActivityUpdatedAt();
+        Instant actualExpiry = CityMayorActivityPolicy.expiresAt(
+                city.getMayorActivityPercent(), lastActivityAt);
         if (actualExpiry == null || !actualExpiry.equals(expectedExpiry)
                 || actualExpiry.isAfter(Instant.now())) {
             return;
         }
 
-        List<ChatUser> mayors = chatUserRepository.findByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR);
+        List<ChatUser> mayors = chatUserRepository.findByCityIdAndCivicRole(cityId, CivicRole.MAYOR);
         if (mayors.isEmpty()) {
-            district.setMayorActivityUpdatedAt(null);
-            district.setMayorActivityPercent(0.0);
+            city.setMayorActivityUpdatedAt(null);
+            city.setMayorActivityPercent(0.0);
             return;
         }
 
         mayors.forEach(mayor -> {
-            systemLocationOwnershipService.clearMayorOwnership(districtId, mayor.getId());
+            systemLocationOwnershipService.clearMayorOwnership(cityId, mayor.getId());
             mayor.setCivicRole(CivicRole.CITIZEN);
         });
         chatUserRepository.saveAll(mayors);
-        district.setMayorActivityUpdatedAt(null);
-        district.setMayorActivityPercent(0.0);
-        districtRepository.save(district);
+        city.setMayorActivityUpdatedAt(null);
+        city.setMayorActivityPercent(0.0);
+        cityRepository.save(city);
 
-        Poll poll = pollService.createMayorElection(districtId, null);
-        eventPublisher.publish(new ElectionStartedEvent(districtId, poll.getId(), null));
+        Poll poll = pollService.createMayorElection(cityId, null);
+        eventPublisher.publish(new ElectionStartedEvent(cityId, poll.getId(), null));
     }
 
     /**
@@ -118,7 +118,7 @@ public class ElectionService {
      */
     public PollCandidate joinAsCandidate(Long pollId, Long characterId) {
         log.info("Character joins election: pollId={}, characterId={}", pollId, characterId);
-        requireDistrictElection(pollId);
+        requireCityElection(pollId);
         return pollService.occupySlot(pollId, characterId);
     }
 
@@ -127,15 +127,15 @@ public class ElectionService {
      */
     public PollVote castVote(Long pollId, Long characterId, Long candidateId) {
         log.info("Character votes: pollId={}, characterId={}, candidateId={}", pollId, characterId, candidateId);
-        requireDistrictElection(pollId);
+        requireCityElection(pollId);
         return pollService.castVote(pollId, characterId, candidateId);
     }
 
-    private void requireDistrictElection(Long pollId) {
+    private void requireCityElection(Long pollId) {
         Poll poll = getStatus(pollId);
         if (poll.getPollType() != PollType.ELECTION
-                || poll.getScopeType() != ScopeType.DISTRICT) {
-            throw new IllegalArgumentException("Голосование не является выборами района");
+                || poll.getScopeType() != ScopeType.CITY) {
+            throw new IllegalArgumentException("Голосование не является выборами города");
         }
     }
 
@@ -169,7 +169,7 @@ public class ElectionService {
 
     /**
      * Публикует ElectionClosedEvent после закрытия выборов.
-     * Подписчик (NotificationEventListener) разошлёт уведомления жителям района
+     * Подписчик (NotificationEventListener) разошлёт уведомления жителям города
      * и сделает WS-пуш — фасад больше не знает про.
      */
     private void publishElectionClosed(Poll closed) { //TODO: есть PollClosedEvent - нужен ли нам ElectionClosedEvent?
@@ -200,8 +200,8 @@ public class ElectionService {
         return pollService.getCandidates(pollId);
     }
 
-    public List<Poll> getElectionsInDistrict(Long districtId) {
-        return pollService.findByDistrict(districtId);
+    public List<Poll> getElectionsInCity(Long cityId) {
+        return pollService.findByCity(cityId);
     }
 
     public Map<Long, Integer> getResults(Long pollId) {
@@ -209,15 +209,15 @@ public class ElectionService {
     }
 
     /**
-     * Собрать состояние выборов района для фронтовой мини-таблицы.
+     * Собрать состояние выборов города для фронтовой мини-таблицы.
      * Выбирает релевантное голосование: активное (ACTIVE/PENDING), иначе —
      * последнее завершённое (для показа результата). Пусто, если выборов не было.
      *
-     * @param districtId  район
+     * @param cityId  город
      * @param characterId текущий персонаж (внутренний ChatUser.id) или null
      */
-    public DistrictElectionView getDistrictOverview(Long districtId, Long characterId) {
-        List<Poll> elections = pollService.findByDistrict(districtId).stream()
+    public CityElectionView getCityOverview(Long cityId, Long characterId) {
+        List<Poll> elections = pollService.findByCity(cityId).stream()
                 .filter(p -> p.getPollType() == PollType.ELECTION)
                 .sorted(Comparator.comparing(Poll::getCreatedAt,
                         Comparator.nullsLast(Comparator.naturalOrder())).reversed())
@@ -232,7 +232,7 @@ public class ElectionService {
                         .orElse(null));
 
         if (relevant == null) {
-            return DistrictElectionView.EMPTY;
+            return CityElectionView.EMPTY;
         }
 
         Map<Long, Integer> votes = pollService.countVotes(relevant.getId());
@@ -240,22 +240,22 @@ public class ElectionService {
                 .sorted(Comparator.comparingInt(PollCandidate::getSlotNumber))
                 .toList();
 
-        List<DistrictElectionView.CandidateView> views = candidates.stream().map(c -> {
+        List<CityElectionView.CandidateView> views = candidates.stream().map(c -> {
             Long charId = c.getCharacterId();
             String name = charId == null ? null
                     : chatUserService.findCharacterNameById(charId).orElse(null);
             long count = charId == null ? 0L : (long) votes.getOrDefault(c.getId(), 0);
-            return new DistrictElectionView.CandidateView(c.getSlotNumber(), c.getId(), charId, name, count);
+            return new CityElectionView.CandidateView(c.getSlotNumber(), c.getId(), charId, name, count);
         }).toList();
 
         int totalVoted = pollService.totalVoteCount(relevant.getId());
-        int aliveWindowDays = districtSettingsService.getSettings(districtId).electionAliveWindowDays();
-        long alive = chatUserService.countSeenInDistrictAfter(
-                districtId, LocalDateTime.now().minusDays(aliveWindowDays));
+        int aliveWindowDays = citySettingsService.getSettings(cityId).electionAliveWindowDays();
+        long alive = chatUserService.countSeenInCityAfter(
+                cityId, LocalDateTime.now().minusDays(aliveWindowDays));
         int quorum = relevant.getQuorumThreshold();
         String winnerName = relevant.getStatus() == PollStatus.CLOSED ? resolveWinnerName(relevant.getId()) : null;
 
-        return new DistrictElectionView(
+        return new CityElectionView(
                 true,
                 relevant.getId(),
                 relevant.getStatus().name(),

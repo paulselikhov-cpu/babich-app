@@ -4,10 +4,10 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.entity.DistrictSettings;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.service.DistrictSettingsService;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.domain.city.entity.CitySettings;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.service.CitySettingsService;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
@@ -66,8 +66,8 @@ public class ShopService {
     private final WalletRepository walletRepository;
     private final CoinService coinService;
     private final DomainEventPublisher eventPublisher;
-    private final DistrictRepository districtRepository;
-    private final DistrictSettingsService districtSettingsService;
+    private final CityRepository cityRepository;
+    private final CitySettingsService citySettingsService;
 
     @Transactional(readOnly = true)
     public List<CatalogItemResponse> getCatalog() {
@@ -80,7 +80,7 @@ public class ShopService {
     public List<ShopItemResponse> getItems(Long locationId, Long characterId) {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
-        requireSameDistrict(shop, character);
+        requireSameCity(shop, character);
         return locationItemRepository.findByLocationIdOrderById(locationId).stream()
                 .map(this::toShopItemResponse)
                 .toList();
@@ -90,7 +90,7 @@ public class ShopService {
     public ShopBalanceResponse getBalance(Long locationId, Long characterId) {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
-        requireSameDistrict(shop, character);
+        requireSameCity(shop, character);
         return new ShopBalanceResponse(character.getId(), character.getWallet().getBalance());
     }
 
@@ -147,7 +147,7 @@ public class ShopService {
     public ShopPurchaseResponse purchase(Long locationId, Long characterId, ShopPurchaseRequest request) {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
-        requireSameDistrict(shop, character);
+        requireSameCity(shop, character);
 
         Map<Long, Long> requestedQuantities = consolidate(request.items());
         List<LocationItem> stock = locationItemRepository.findAllByLocationIdAndIdsForUpdate(
@@ -204,7 +204,7 @@ public class ShopService {
         Long currentBalance = chatUserRepository.findCoinBalanceById(characterId)
                 .orElseThrow(() -> new IllegalStateException("Баланс персонажа не найден"));
         eventPublisher.publish(new ItemPurchasedEvent(
-                characterId, character.getDistrictId(), locationId, totalAmount, itemCount));
+                characterId, character.getCityId(), locationId, totalAmount, itemCount));
         eventPublisher.publish(new CharacterUpdatedEvent(characterId));
 
         return new ShopPurchaseResponse(
@@ -242,11 +242,11 @@ public class ShopService {
     public WarehouseRestockQuote getWarehouseRestockQuote(Long locationId, Long characterId) {
         Location shop = requireMarketLocation(locationId);
         ChatUser character = requireCharacter(characterId);
-        requireSameDistrict(shop, character);
+        requireSameCity(shop, character);
         requireShopManager(shop, character);
-        DistrictSettings settings = districtSettingsService.getOrCreate(shop.getDistrict().getId());
+        CitySettings settings = citySettingsService.getOrCreate(shop.getCity().getId());
         boolean warehouseOpen = locationRepository
-                .findByDistrictIdAndCode(shop.getDistrict().getId(), SystemLocationCode.WAREHOUSE)
+                .findByCityIdAndCode(shop.getCity().getId(), SystemLocationCode.WAREHOUSE)
                 .map(Location::isOpen)
                 .orElse(false);
         List<LocationItem> items = locationItemRepository.findByLocationIdOrderById(locationId);
@@ -270,18 +270,18 @@ public class ShopService {
             throw new IllegalArgumentException("Указанная локация не является складом");
         }
         ChatUser character = requireCharacter(characterId);
-        requireSameDistrict(warehouse, character);
+        requireSameCity(warehouse, character);
         if (!warehouse.isOpen()) {
-            throw new AccessDeniedException("Склад района ещё не открыт");
+            throw new AccessDeniedException("Склад города ещё не открыт");
         }
 
         Location shop = locationRepository
-                .findByDistrictIdAndCode(warehouse.getDistrict().getId(), SystemLocationCode.GENERAL_MARKET)
-                .orElseThrow(() -> new IllegalStateException("В районе не найден магазин"));
+                .findByCityIdAndCode(warehouse.getCity().getId(), SystemLocationCode.GENERAL_MARKET)
+                .orElseThrow(() -> new IllegalStateException("В городе не найден магазин"));
         Map<Long, Long> retailPrices = new HashMap<>();
         locationItemRepository.findByLocationIdOrderById(shop.getId())
                 .forEach(item -> retailPrices.put(item.getCatalogItem().getId(), item.getPrice()));
-        DistrictSettings settings = districtSettingsService.getOrCreate(warehouse.getDistrict().getId());
+        CitySettings settings = citySettingsService.getOrCreate(warehouse.getCity().getId());
 
         return catalogItemRepository.findAllByOrderByNameAsc().stream()
                 .map(item -> {
@@ -306,17 +306,17 @@ public class ShopService {
     @Transactional
     public WarehouseRestockQuote restockFromWarehouse(Long locationId, Long characterId) {
         Location shop = requireMarketLocation(locationId);
-        District district = districtRepository.findByIdForUpdate(shop.getDistrict().getId())
-                .orElseThrow(() -> new IllegalArgumentException("Район не найден"));
+        City city = cityRepository.findByIdForUpdate(shop.getCity().getId())
+                .orElseThrow(() -> new IllegalArgumentException("Город не найден"));
         ChatUser character = requireCharacter(characterId);
-        requireSameDistrict(shop, character);
+        requireSameCity(shop, character);
         requireShopManager(shop, character);
         locationRepository
-                .findByDistrictIdAndCode(district.getId(), SystemLocationCode.WAREHOUSE)
+                .findByCityIdAndCode(city.getId(), SystemLocationCode.WAREHOUSE)
                 .filter(Location::isOpen)
                 .orElseThrow(() -> new IllegalStateException("Мэр еще не открыл склад"));
 
-        DistrictSettings settings = districtSettingsService.getOrCreate(district.getId());
+        CitySettings settings = citySettingsService.getOrCreate(city.getId());
         List<LocationItem> items = locationItemRepository.findAllByLocationIdOrderById(locationId);
         List<WarehouseRestockLine> lines = calculateRestockLines(items, settings);
         long totalCost = lines.stream()
@@ -363,7 +363,7 @@ public class ShopService {
             throw new IllegalArgumentException("Указанная локация не является системным магазином");
         }
         if (!location.isOpen()) {
-            throw new AccessDeniedException("Магазин района ещё не открыт");
+            throw new AccessDeniedException("Магазин города ещё не открыт");
         }
         return location;
     }
@@ -373,9 +373,9 @@ public class ShopService {
                 .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден"));
     }
 
-    private void requireSameDistrict(Location shop, ChatUser character) {
-        if (!shop.getDistrict().getId().equals(character.getDistrictId())) {
-            throw new AccessDeniedException("Магазин находится в другом районе");
+    private void requireSameCity(Location shop, ChatUser character) {
+        if (!shop.getCity().getId().equals(character.getCityId())) {
+            throw new AccessDeniedException("Магазин находится в другом городе");
         }
     }
 
@@ -383,7 +383,7 @@ public class ShopService {
         boolean currentMayor = character.getCivicRole() == CivicRole.MAYOR;
         boolean owner = shop.getOwner() != null
                 && Objects.equals(shop.getOwner().getId(), character.getId());
-        if (!shop.getDistrict().getId().equals(character.getDistrictId())
+        if (!shop.getCity().getId().equals(character.getCityId())
                 || !(currentMayor || owner)) {
             throw new AccessDeniedException("Управлять магазином может только мэр или владелец");
         }
@@ -391,7 +391,7 @@ public class ShopService {
 
     private List<WarehouseRestockLine> calculateRestockLines(
             List<LocationItem> items,
-            DistrictSettings settings
+            CitySettings settings
     ) {
         if (items.isEmpty()) {
             throw new IllegalStateException("В магазине нет каталожных товаров для пополнения");

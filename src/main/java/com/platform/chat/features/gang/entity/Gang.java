@@ -20,16 +20,16 @@ public class Gang {
     @Column(nullable = false, length = 100)
     private String name;
 
-    /** Район, к которому относится группировка. */
-    @Column(name = "district_id", nullable = false)
-    private Long districtId;
+    /** Город, к которому относится группировка. */
+    @Column(name = "city_id", nullable = false)
+    private Long cityId;
 
     public Gang() {
     }
 
-    public Gang(String name, Long districtId) {
+    public Gang(String name, Long cityId) {
         this.name = name;
-        this.districtId = districtId;
+        this.cityId = cityId;
     }
 
     public Long getId() {
@@ -48,11 +48,11 @@ public class Gang {
         this.name = name;
     }
 
-    public Long getDistrictId() {
-        return districtId;
+    public Long getCityId() {
+        return cityId;
     }
 
-    public void setDistrictId(Long districtId) {
-        this.districtId = districtId;
+    public void setCityId(Long cityId) {
+        this.cityId = cityId;
     }
 }

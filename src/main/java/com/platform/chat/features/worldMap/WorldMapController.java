@@ -2,7 +2,7 @@ package com.platform.chat.features.worldMap;
 
 import com.platform.auth.service.JwtService;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
-import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
@@ -14,6 +14,7 @@ import com.platform.chat.domain.worldMap.Entrance;
 import com.platform.chat.domain.worldMap.EntranceRepository;
 import com.platform.chat.domain.worldMap.MapLayout;
 import com.platform.chat.domain.worldMap.MapLayoutCatalog;
+import com.platform.chat.domain.worldMap.Place;
 import com.platform.chat.domain.worldMap.PlaceRepository;
 import jakarta.annotation.PostConstruct;
 import jakarta.validation.Valid;
@@ -29,9 +30,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -47,7 +54,7 @@ import static com.platform.chat.domain.location.enums.LocationType.SYSTEM;
 @RequiredArgsConstructor
 public class WorldMapController {
     private final ChatUserService characters;
-    private final DistrictRepository districts;
+    private final CityRepository cities;
     private final PlaceRepository places;
     private final BuildingRepository buildings;
     private final EntranceRepository entrances;
@@ -56,6 +63,7 @@ public class WorldMapController {
     private final LocationService permissions;
     private final MapLayoutCatalog catalog;
     private final JwtService world;
+    private final ObjectMapper mapper;
 
     @PostConstruct
     void validateReservations() {
@@ -68,34 +76,59 @@ public class WorldMapController {
 
     @GetMapping("/api/map")
     @Transactional(readOnly = true)
-    public WorldMapResponse map(Principal principal, @RequestParam Long characterId) {
+    public WorldMapResponse map(Principal principal, @RequestParam Long characterId,
+                               @RequestParam(required = false) Integer layoutVersion,
+                               @RequestParam(defaultValue = "") String revisions) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
+        if (revisions.length() > 4096) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var character = characters.getChatUserById(characterId);
-        var district = districts.findById(character.getDistrictId()).orElseThrow();
+        var city = cities.findById(character.getCityId()).orElseThrow();
         var layout = catalog.layout();
-        Map<Long, List<Location>> occupied = locations.findByDistrictId(district.getId()).stream()
+        Map<Long, List<Location>> occupied = locations.findByCityId(city.getId()).stream()
                 .collect(Collectors.groupingBy(location -> location.getPlace().getId()));
-        Map<Long, List<Entrance>> districtEntrances = entrances.findByPlaceDistrictIdOrderByNumber(district.getId()).stream()
+        Map<Long, List<Entrance>> cityEntrances = entrances.findByPlaceCityIdOrderByNumber(city.getId()).stream()
                 .collect(Collectors.groupingBy(entrance -> entrance.getPlace().getId()));
-        Map<Long, Building> districtBuildings = buildings.findByPlaceDistrictId(district.getId()).stream()
+        Map<Long, Building> cityBuildings = buildings.findByPlaceCityId(city.getId()).stream()
                 .collect(Collectors.toMap(building -> building.getPlace().getId(), building -> building));
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
-        var lots = places.findAllByDistrictId(district.getId());
-        var states = lots.stream().map(place -> {
+        var lots = places.findAllByCityId(city.getId());
+        var states = lots.stream().sorted(Comparator.comparing(Place::getLayoutKey)).map(place -> {
             var plot = catalog.plot(place.getLayoutKey());
-            var building = districtBuildings.get(place.getId());
+            var building = cityBuildings.get(place.getId());
             return state(place.getId(), plot, firstLocation(occupied.get(place.getId())), membershipIds, building,
-                    districtEntrances.getOrDefault(place.getId(), List.of()), district.getDistrictLevel(), characterId);
+                    cityEntrances.getOrDefault(place.getId(), List.of()), city.getCityLevel(), characterId);
         }).toList();
         long startPlaceId = lots.stream().filter(place -> {
-            Building building = districtBuildings.get(place.getId());
+            Building building = cityBuildings.get(place.getId());
             return place.getLayoutKey().equals(layout.homeKey()) && building != null
                     && characterId.equals(building.getOwnerId());
         }).findFirst().orElseGet(() -> lots.stream().filter(place -> place.getLayoutKey().equals(layout.squareKey()))
                 .findFirst().orElseThrow()).getId();
-        return new WorldMapResponse(world.worldId(), district.getId(), district.getDistrictLevel(), district.getMapVersion(),
-                layout, catalog.edges().stream().filter(edge -> edge.minimumLevel() <= district.getDistrictLevel()).toList(),
-                states, startPlaceId);
+        boolean cachedLayout = Objects.equals(layoutVersion, layout.version());
+        Map<String, String> known = new HashMap<>();
+        if (cachedLayout) {
+            for (String revision : revisions.split(",")) {
+                int separator = revision.indexOf(':');
+                if (separator > 0) known.put(revision.substring(0, separator), revision.substring(separator + 1));
+            }
+        }
+        Map<String, WorldMapResponse.Sector> sectors = new HashMap<>();
+        states.stream().collect(Collectors.groupingBy(state -> catalog.plot(state.key()).zone()))
+                .forEach((zone, rows) -> {
+                    String revision = revision(rows);
+                    sectors.put(zone, new WorldMapResponse.Sector(revision, revision.equals(known.get(zone)) ? null : rows));
+                });
+        return new WorldMapResponse(world.worldId(), city.getId(), city.getCityLevel(), city.getMapVersion(),
+                layout.version(), cachedLayout ? null : layout, sectors, startPlaceId);
+    }
+
+    private String revision(List<WorldMapResponse.PlaceState> rows) {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(mapper.writeValueAsBytes(rows));
+            return HexFormat.of().formatHex(hash);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @GetMapping("/api/places/{placeId}")
@@ -104,14 +137,14 @@ public class WorldMapController {
             Principal principal, @PathVariable Long placeId, @RequestParam Long characterId) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         var character = characters.getChatUserById(characterId);
-        var place = places.findByIdAndDistrictId(placeId, character.getDistrictId())
+        var place = places.findByIdAndCityId(placeId, character.getCityId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
         Location location = firstLocation(locations.findByPlaceId(placeId));
         Building building = buildings.findByPlaceId(placeId).orElse(null);
         var addressEntrances = building == null ? List.<Entrance>of() : entrances.findByBuildingIdOrderByNumber(building.getId());
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
         return state(place.getId(), catalog.plot(place.getLayoutKey()), location, membershipIds, building, addressEntrances,
-                place.getDistrict().getDistrictLevel(), characterId);
+                place.getCity().getCityLevel(), characterId);
     }
 
     @GetMapping("/api/places/by-location/{code}")
@@ -120,10 +153,10 @@ public class WorldMapController {
             Principal principal, @PathVariable String code, @RequestParam Long characterId) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         var character = characters.getChatUserById(characterId);
-        var location = locations.findByDistrictIdAndCode(character.getDistrictId(), code)
-                .filter(candidate -> permissions.hasAccess(candidate, characterId, character.getDistrictId()))
+        var location = locations.findByCityIdAndCode(character.getCityId(), code)
+                .filter(candidate -> permissions.hasAccess(candidate, characterId, character.getCityId()))
                 .filter(candidate -> catalog.minimumLevel(catalog.plot(candidate.getPlace().getLayoutKey()))
-                        <= candidate.getDistrict().getDistrictLevel())
+                        <= candidate.getCity().getCityLevel())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Адрес не найден"));
         return new WorldMapResponse.LocationAddress(location.getPlace().getId(), location.getId(), entranceId(location));
     }
@@ -137,7 +170,7 @@ public class WorldMapController {
         var character = characters.getChatUserById(characterId);
         Set<Long> memberIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
         String code = q.strip().toUpperCase(Locale.ROOT);
-        return locations.findByDistrictId(character.getDistrictId()).stream()
+        return locations.findByCityId(character.getCityId()).stream()
                 .filter(location -> code.isEmpty() ? memberIds.contains(location.getId()) : location.getCode().startsWith(code))
                 .filter(location -> location.getType() == SYSTEM ? location.isOpen()
                         : !permissions.requiresMembership(location) || memberIds.contains(location.getId()))
@@ -161,7 +194,7 @@ public class WorldMapController {
 
     private boolean zoneOpen(Location location) {
         return catalog.minimumLevel(catalog.plot(location.getPlace().getLayoutKey()))
-                <= location.getDistrict().getDistrictLevel();
+                <= location.getCity().getCityLevel();
     }
 
     private WorldMapResponse.SearchAddress searchAddress(Location location) {
@@ -181,9 +214,9 @@ public class WorldMapController {
     }
 
     private WorldMapResponse.PlaceState state(long id, MapLayout.Plot plot, Location location, Set<Long> memberships,
-                                             Building building, List<Entrance> addressEntrances, int districtLevel, Long characterId) {
+                                             Building building, List<Entrance> addressEntrances, int cityLevel, Long characterId) {
         int minimumLevel = catalog.minimumLevel(plot);
-        if (districtLevel < minimumLevel) {
+        if (cityLevel < minimumLevel) {
             return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), LOCKED_ZONE, NONE, null,
                     plot.building(), List.of(), minimumLevel, false);
         }

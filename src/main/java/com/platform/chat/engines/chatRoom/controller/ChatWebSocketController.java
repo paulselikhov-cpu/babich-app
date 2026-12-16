@@ -37,7 +37,7 @@ public class ChatWebSocketController {
     @MessageMapping("/chat.history.send")
     public void sendMessage(ChatMessageRequest messageParams, Principal principal) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
-        ChatUser chatUser = districtCharacter(principal, roomId);
+        ChatUser chatUser = cityCharacter(principal, roomId);
 
         var result = messageService.storeVisitedAttempt(
                 chatUser,
@@ -51,7 +51,7 @@ public class ChatWebSocketController {
         if (result == null) return;
         MessageResponse messageResponse = result.message();
         if (!result.created()) {
-            messagingTemplate.convertAndSendToUser(principal.getName(), "/queue/chat-acks." + chatUser.getId(), messageResponse);
+            messagingTemplate.convertAndSendToUser(principal.getName(), "/exchange/amq.direct/chat-acks." + chatUser.getId(), messageResponse);
             return;
         }
 
@@ -71,7 +71,7 @@ public class ChatWebSocketController {
     ) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
         Long locationId = Long.parseLong(messageParams.getLocationId());
-        ChatUser chatUser = districtCharacter(principal, roomId);
+        ChatUser chatUser = cityCharacter(principal, roomId);
         locationService.assertRoomBelongsToLocation(roomId, locationId, chatUser.getId());
         visits.requireRoom(chatUser.getId(), roomId, messageParams.getVisitVersion());
 
@@ -100,7 +100,7 @@ public class ChatWebSocketController {
     @MessageMapping("/chat.leave")
     public void leaveChat(ChatActionMessageRequest messageParams, Principal principal) {
         Long roomId = Long.parseLong(messageParams.getRoomId());
-        ChatUser chatUser = districtCharacter(principal, roomId);
+        ChatUser chatUser = cityCharacter(principal, roomId);
         if (messageParams.getVisitVersion() != null) {
             visits.leaveRoom(chatUser.getId(), roomId, messageParams.getVisitVersion());
         }
@@ -127,14 +127,14 @@ public class ChatWebSocketController {
     }
 
     private ChatUser requireCharacterInRoom(Principal principal, Long roomId, Long visitVersion) {
-        var character = districtCharacter(principal, roomId);
+        var character = cityCharacter(principal, roomId);
         visits.requireRoom(character.getId(), roomId, visitVersion);
         return character;
     }
 
-    private ChatUser districtCharacter(Principal principal, Long roomId) {
-        Long districtId = locationService.getRoomDistrictId(roomId);
-        return chatUserService.getChatUserByUserNameAndDistrict(
-                principal.getName(), districtId);
+    private ChatUser cityCharacter(Principal principal, Long roomId) {
+        Long cityId = locationService.getRoomCityId(roomId);
+        return chatUserService.getChatUserByUserNameAndCity(
+                principal.getName(), cityId);
     }
 }

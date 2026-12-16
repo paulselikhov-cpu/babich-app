@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PlaceRepository extends JpaRepository<Place, Long> {
-    List<Place> findAllByDistrictId(Long districtId);
+    List<Place> findAllByCityId(Long cityId);
 
-    Optional<Place> findByDistrictIdAndLayoutKey(Long districtId, String layoutKey);
+    Optional<Place> findByCityIdAndLayoutKey(Long cityId, String layoutKey);
 
-    Optional<Place> findByIdAndDistrictId(Long id, Long districtId);
+    Optional<Place> findByIdAndCityId(Long id, Long cityId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT p FROM Place p WHERE p.id = :id AND p.district.id = :districtId")
-    Optional<Place> lockInDistrict(@Param("id") Long id, @Param("districtId") Long districtId);
+    @Query("SELECT p FROM Place p WHERE p.id = :id AND p.city.id = :cityId")
+    Optional<Place> lockInCity(@Param("id") Long id, @Param("cityId") Long cityId);
 }

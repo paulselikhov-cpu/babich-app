@@ -25,7 +25,7 @@
  * {@code /chat.leave}, {@code /chat.read}, {@code /presence.heartbeat};
  * топики {@code /topic/room.{id}}, {@code /topic/typing.{id}},
  * {@code /topic/location.{id}.presence}, {@code /topic/locations.presence-counts},
- * {@code /user/queue/unread-updates}; REST {@code /api/messages/**} и
+ * {@code /user/exchange/amq.direct/unread-updates}; REST {@code /api/messages/**} и
  * presence/unread-ручки под {@code /api/location-users}.</p>
  *
  * <p><b>allowedDependencies</b> — управляет тем, куда модуль может обращаться сам.

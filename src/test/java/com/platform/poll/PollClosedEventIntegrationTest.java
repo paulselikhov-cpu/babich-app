@@ -48,7 +48,7 @@ class PollClosedEventIntegrationTest {
     @BeforeEach
     void setUp() {
         eventCaptor.clear();
-        List<ChatUser> mayors = chatUserRepository.findByDistrictIdAndCivicRole(1L, CivicRole.MAYOR);
+        List<ChatUser> mayors = chatUserRepository.findByCityIdAndCivicRole(1L, CivicRole.MAYOR);
         mayors.forEach(mayor -> mayor.setCivicRole(CivicRole.CITIZEN));
         chatUserRepository.saveAll(mayors);
         ChatUser user = new ChatUser();
@@ -56,7 +56,7 @@ class PollClosedEventIntegrationTest {
         user.setUserId(90_000L + unique % 1_000_000L);
         user.setCharacterName("PollClosedTest_" + unique);
         user.setUsername("PollClosedTest_" + unique);
-        user.setDistrictId(1L);
+        user.setCityId(1L);
         user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(50L);
         initiatorId = chatUserRepository.save(user).getId();

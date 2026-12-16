@@ -3,8 +3,8 @@ package com.platform.chat.features.worldMap;
 import com.platform.auth.service.JwtService;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.repository.LocationRepository;
@@ -30,33 +30,87 @@ import static org.mockito.Mockito.when;
 
 class WorldMapControllerTest {
     @Test
-    void hidesPrivateLocationDetailsAndRejectsPlacesInAnotherDistrict() {
+    void reusesGeometryAndOnlyReturnsSectorsWhoseViewHasChanged() {
+        var characters = mock(ChatUserService.class);
+        var cities = mock(CityRepository.class);
+        var places = mock(PlaceRepository.class);
+        var locations = mock(LocationRepository.class);
+        var memberships = mock(LocationUserRepository.class);
+        var permissions = mock(LocationService.class);
+        var mapper = new ObjectMapper();
+        var catalog = new MapLayoutCatalog(mapper);
+        var controller = new WorldMapController(characters, cities, places,
+                mock(BuildingRepository.class), mock(EntranceRepository.class),
+                locations, memberships, permissions, catalog, mock(JwtService.class), mapper);
+        var player = mock(ChatUser.class);
+        when(player.getCityId()).thenReturn(3L);
+        when(characters.getChatUserById(9L)).thenReturn(player);
+        var city = new City();
+        city.setId(3L);
+        when(cities.findById(3L)).thenReturn(Optional.of(city));
+
+        var square = mock(Place.class);
+        when(square.getLayoutKey()).thenReturn(catalog.layout().squareKey());
+        when(square.getId()).thenReturn(10L);
+        var home = mock(Place.class);
+        when(home.getLayoutKey()).thenReturn(catalog.layout().homeKey());
+        when(home.getId()).thenReturn(20L);
+        when(places.findAllByCityId(3L)).thenReturn(List.of(square, home));
+        city.setCityLevel(catalog.minimumLevel(catalog.plot(home.getLayoutKey())));
+
+        var location = new Location();
+        location.setId(30L);
+        location.setPlace(home);
+        location.setType(LocationType.DEFAULT);
+        location.setCode("HOME");
+        location.setName("Дом");
+        when(locations.findByCityId(3L)).thenReturn(List.of(location));
+        when(permissions.requiresMembership(location)).thenReturn(true);
+        when(memberships.findLocationIdsByCharacterId(9L)).thenReturn(List.of(30L), List.of(), List.of());
+        var initial = controller.map(() -> "resident", 9L, null, "");
+        String revisions = initial.sectors().entrySet().stream()
+                .map(entry -> entry.getKey() + ":" + entry.getValue().revision())
+                .collect(java.util.stream.Collectors.joining(","));
+
+        var delta = controller.map(() -> "resident", 9L, initial.layoutVersion(), revisions);
+        assertNull(delta.layout());
+        assertEquals(initial.sectors().keySet(), delta.sectors().keySet());
+        var changed = delta.sectors().values().stream().map(WorldMapResponse.Sector::places)
+                .filter(java.util.Objects::nonNull).flatMap(List::stream).toList();
+        var hidden = changed.stream().filter(place -> place.id() == 20L).findFirst().orElseThrow();
+        assertNull(hidden.location());
+        assertEquals(WorldMapResponse.Availability.PRIVATE, hidden.availability());
+        assertEquals(1, delta.sectors().entrySet().stream().filter(entry -> entry.getValue().places() != null).count());
+    }
+
+    @Test
+    void hidesPrivateLocationDetailsAndRejectsPlacesInAnotherCity() {
         var characters = mock(ChatUserService.class);
         var places = mock(PlaceRepository.class);
         var locations = mock(LocationRepository.class);
         var memberships = mock(LocationUserRepository.class);
         var permissions = mock(LocationService.class);
         var catalog = new MapLayoutCatalog(new ObjectMapper());
-        var controller = new WorldMapController(characters, mock(DistrictRepository.class), places,
+        var controller = new WorldMapController(characters, mock(CityRepository.class), places,
                 mock(BuildingRepository.class), mock(EntranceRepository.class),
-                locations, memberships, permissions, catalog, mock(JwtService.class));
+                locations, memberships, permissions, catalog, mock(JwtService.class), new ObjectMapper());
 
         var player = mock(ChatUser.class);
-        when(player.getDistrictId()).thenReturn(3L);
+        when(player.getCityId()).thenReturn(3L);
         when(characters.getChatUserById(9L)).thenReturn(player);
         var home = mock(Place.class);
         when(home.getId()).thenReturn(15L);
         when(home.getLayoutKey()).thenReturn(catalog.layout().homeKey());
-        var district = new District();
-        district.setDistrictLevel(1);
-        when(home.getDistrict()).thenReturn(district);
-        when(places.findByIdAndDistrictId(15L, 3L)).thenReturn(Optional.of(home));
+        var city = new City();
+        city.setCityLevel(1);
+        when(home.getCity()).thenReturn(city);
+        when(places.findByIdAndCityId(15L, 3L)).thenReturn(Optional.of(home));
         var location = new Location();
         location.setId(17L);
         location.setType(LocationType.DEFAULT);
         location.setName("JOKSHOME");
         location.setCode("JOKSHOME");
-        location.setDistrict(district);
+        location.setCity(city);
         location.setPlace(home);
         when(locations.findByPlaceId(15L)).thenReturn(List.of(location));
         when(permissions.requiresMembership(location)).thenReturn(true);
@@ -71,11 +125,11 @@ class WorldMapControllerTest {
         assertEquals(WorldMapResponse.Action.ENTER, accessible.action());
         assertEquals("JOKSHOME", accessible.location().code());
 
-        var otherDistrict = assertThrows(ResponseStatusException.class,
+        var otherCity = assertThrows(ResponseStatusException.class,
                 () -> controller.address(() -> "resident", 16L, 9L));
-        assertEquals(404, otherDistrict.getStatusCode().value());
+        assertEquals(404, otherCity.getStatusCode().value());
 
-        when(locations.findByDistrictId(3L)).thenReturn(List.of(location));
+        when(locations.findByCityId(3L)).thenReturn(List.of(location));
         when(memberships.findLocationIdsByCharacterId(9L)).thenReturn(List.of()).thenReturn(List.of(17L));
         assertEquals(List.of(), controller.search(() -> "resident", 9L, "JOKSHOME"));
         var addresses = controller.search(() -> "resident", 9L, "JOKSHOME");

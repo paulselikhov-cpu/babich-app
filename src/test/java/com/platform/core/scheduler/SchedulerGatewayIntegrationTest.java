@@ -43,7 +43,7 @@ class SchedulerGatewayIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        List<ChatUser> mayors = chatUserRepository.findByDistrictIdAndCivicRole(1L, CivicRole.MAYOR);
+        List<ChatUser> mayors = chatUserRepository.findByCityIdAndCivicRole(1L, CivicRole.MAYOR);
         mayors.forEach(mayor -> mayor.setCivicRole(CivicRole.CITIZEN));
         chatUserRepository.saveAll(mayors);
         long unique = System.nanoTime();
@@ -54,7 +54,7 @@ class SchedulerGatewayIntegrationTest {
         user.setUserId(userId);
         user.setCharacterName(uniqueName);
         user.setUsername(uniqueName);
-        user.setDistrictId(1L);
+        user.setCityId(1L);
         user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(50L);
         characterId = chatUserRepository.save(user).getId();
@@ -67,7 +67,7 @@ class SchedulerGatewayIntegrationTest {
      * {@code ELECTION_STARTED} (событие инициации выборов доставляется
      * асинхронно через outbox) — поэтому «любое непустое» уведомление
      * возвращалось бы раньше, чем придёт {@code ELECTION_RESULT}, и тест
-     * падал на разнице числа получателей в районе.</p>
+     * падал на разнице числа получателей в городе.</p>
      */
     private List<Notification> awaitNotifications(String notificationType) {
         long deadline = System.currentTimeMillis() + 5_000;

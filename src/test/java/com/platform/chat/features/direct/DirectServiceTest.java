@@ -6,6 +6,7 @@ import com.platform.chat.features.social.SocialService;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -62,6 +63,20 @@ class DirectServiceTest {
                 && changed.change().equals(new DirectSignals.Change(DirectSignals.Kind.MESSAGE, 7, 17))
                 && List.of(changed.recipients()).equals(List.of(
                         new DirectSignals.Recipient("first", 1), new DirectSignals.Recipient("second", 2)))));
+    }
+
+    @Test
+    void publishesThroughThePrivateExchangeForEachRecipient() {
+        var messaging = mock(SimpMessagingTemplate.class);
+        var signals = new DirectSignals(messaging);
+        var change = new DirectSignals.Change(DirectSignals.Kind.MESSAGE, 7, 17);
+
+        signals.publish(new DirectSignals.Changed(change,
+                new DirectSignals.Recipient("first", 1), new DirectSignals.Recipient("second", 2)));
+
+        verify(messaging).convertAndSendToUser("first", "/exchange/amq.direct/direct.1", change);
+        verify(messaging).convertAndSendToUser("second", "/exchange/amq.direct/direct.2", change);
+        verifyNoMoreInteractions(messaging);
     }
 
     @Test

@@ -2,7 +2,7 @@
         allowedDependencies = {
                 "chat.domain.chatUser",
                 "chat.domain.room",
-                "chat.domain.district",
+                "chat.domain.city",
                 "chat.domain.wallet",
                 "chat.domain.worldMap",
         },

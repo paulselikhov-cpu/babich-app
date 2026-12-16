@@ -77,7 +77,7 @@ public class PollClosedEvent extends DomainEvent {
 
     /**
      * Маппит ScopeType из poll-модуля в core-модуль.
-     * Значения enum совпадают (DISTRICT, PARLIAMENT, GANG) — core держит
+     * Значения enum совпадают (CITY, PARLIAMENT, GANG) — core держит
      * собственный enum, чтобы не зависеть от poll.
      */
     private static ScopeType coreScopeType(String pollScopeTypeName) {

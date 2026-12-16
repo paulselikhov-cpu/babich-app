@@ -16,7 +16,7 @@ import java.util.List;
 /**
  * Нужен модалке уведомлений (колокольчик): история при заходе + отметки
  * прочитанным/подтверждение действий. Живые события приходят по WS
- * (/user/{username}/queue/notifications) — см. NotificationEventListener.
+ * (/user/{username}/exchange/amq.direct/notifications) — см. NotificationEventListener.
  */
 @RestController
 @RequestMapping("/api/notifications")

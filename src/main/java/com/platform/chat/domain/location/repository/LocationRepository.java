@@ -21,31 +21,31 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     List<Location> findByIsPublicTrue();
 
     @EntityGraph(attributePaths = {"wallet", "template"})
-    List<Location> findByDistrictIdAndIsPublicTrue(Long districtId);
+    List<Location> findByCityIdAndIsPublicTrue(Long cityId);
 
-    // все системные локации (по всем районам)
+    // все системные локации (по всем городам)
     List<Location> findByType(LocationType type);
 
     // Баланс кошелька добавляется в LocationResponse после завершения транзакции.
     @EntityGraph(attributePaths = "wallet")
-    List<Location> findByDistrictIdAndType(Long districtId, LocationType type);
+    List<Location> findByCityIdAndType(Long cityId, LocationType type);
 
-    // все локации района, в том числе системные и пользовательские
+    // все локации города, в том числе системные и пользовательские
     @EntityGraph(attributePaths = "wallet")
-    List<Location> findByDistrictIdOrderByIdAsc(Long districtId);
+    List<Location> findByCityIdOrderByIdAsc(Long cityId);
 
     /**
-     * Найти локацию по коду ВНУТРИ района.
+     * Найти локацию по коду ВНУТРИ города.
      *
      * <p>Основной способ адресации локации: код уникален только в пределах
-     * района (район = «сервер»), поэтому вызывающий обязан передать именно тот
-     * район, в котором ищет. Для системных локаций — константы из
+     * города (город = «сервер»), поэтому вызывающий обязан передать именно тот
+     * город, в котором ищет. Для системных локаций — константы из
      * {@code SystemLocationCode}.</p>
      */
-    Optional<Location> findByDistrictIdAndCode(Long districtId, String code);
+    Optional<Location> findByCityIdAndCode(Long cityId, String code);
 
-    // существует ли такой код в районе — проверка уникальности при создании
-    boolean existsByDistrictIdAndCode(Long districtId, String code);
+    // существует ли такой код в городе — проверка уникальности при создании
+    boolean existsByCityIdAndCode(Long cityId, String code);
 
     boolean existsByPlaceId(Long placeId);
 
@@ -57,7 +57,7 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     boolean existsByUnitId(Long unitId);
 
     @EntityGraph(attributePaths = "template")
-    List<Location> findByDistrictId(Long districtId);
+    List<Location> findByCityId(Long cityId);
 
     // системные локации с назначенным ответственным не входят в профиль "мои локации"
     List<Location> findByOwnerIdAndTypeNot(Long ownerId, LocationType type);

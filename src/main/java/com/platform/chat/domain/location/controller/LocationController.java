@@ -2,8 +2,7 @@ package com.platform.chat.domain.location.controller;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.dto.AddRoomRequest;
-import com.platform.chat.domain.location.dto.CreateLocationRequest;
-import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
+import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
 import com.platform.chat.domain.location.dto.LocationXpUpdateRequest;
 import com.platform.chat.domain.location.dto.LocationWalletBalanceUpdateRequest;
 import com.platform.chat.domain.location.service.LocationService;
@@ -26,7 +25,6 @@ import java.util.List;
  * Эндпоинты:
  * GET  /api/locations              — публичные локации
  * GET  /api/locations/my/{characterId} — мои локации
- * POST /api/locations              — создать локацию
  * POST /api/locations/join/{code}  — вступить по ссылке
  * POST /api/locations/{id}/rooms   — добавить комнату
  * GET  /api/locations/{id}/rooms   — комнаты локации
@@ -46,7 +44,7 @@ public class LocationController {
     /**
      * GET /api/locations
      * Список всех публичных локаций.
-     * Показываем на главной странице чата.
+     * Используется каталогом Angular-клиента.
      */
     @GetMapping
     public List<LocationResponse> getPublicLocations(
@@ -67,46 +65,46 @@ public class LocationController {
         return locationService.getMyLocations(characterId);
     }
 
-    /** Системные и пользовательские локации района для таблицы администратора. */
-    @GetMapping("/district/{districtId}")
-    public ResponseEntity<List<DistrictLocationAdminResponse>> getDistrictLocations(
-            @PathVariable Long districtId,
+    /** Системные и пользовательские локации города для таблицы администратора. */
+    @GetMapping("/city/{cityId}")
+    public ResponseEntity<List<CityLocationAdminResponse>> getCityLocations(
+            @PathVariable Long cityId,
             Principal principal) {
         if (isNotAdmin(principal)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(locationService.getDistrictLocations(districtId));
+        return ResponseEntity.ok(locationService.getCityLocations(cityId));
     }
 
-    /** Изменить XP локации района. Только ADMIN. */
-    @PutMapping("/district/{districtId}/{locationId}/xp")
-    public ResponseEntity<DistrictLocationAdminResponse> updateDistrictLocationXp(
-            @PathVariable Long districtId,
+    /** Изменить XP локации города. Только ADMIN. */
+    @PutMapping("/city/{cityId}/{locationId}/xp")
+    public ResponseEntity<CityLocationAdminResponse> updateCityLocationXp(
+            @PathVariable Long cityId,
             @PathVariable Long locationId,
             @Valid @RequestBody LocationXpUpdateRequest request,
             Principal principal) {
         if (isNotAdmin(principal)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(locationService.updateDistrictLocationXp(
-                districtId,
+        return ResponseEntity.ok(locationService.updateCityLocationXp(
+                cityId,
                 locationId,
                 request.xpLocation()
         ));
     }
 
-    /** Изменить баланс кошелька локации района. Только ADMIN. */
-    @PutMapping("/district/{districtId}/{locationId}/wallet-balance")
-    public ResponseEntity<DistrictLocationAdminResponse> updateDistrictLocationWalletBalance(
-            @PathVariable Long districtId,
+    /** Изменить баланс кошелька локации города. Только ADMIN. */
+    @PutMapping("/city/{cityId}/{locationId}/wallet-balance")
+    public ResponseEntity<CityLocationAdminResponse> updateCityLocationWalletBalance(
+            @PathVariable Long cityId,
             @PathVariable Long locationId,
             @Valid @RequestBody LocationWalletBalanceUpdateRequest request,
             Principal principal) {
         if (isNotAdmin(principal)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
-        return ResponseEntity.ok(locationService.updateDistrictLocationWalletBalance(
-                districtId,
+        return ResponseEntity.ok(locationService.updateCityLocationWalletBalance(
+                cityId,
                 locationId,
                 request.walletBalance()
         ));
@@ -117,7 +115,7 @@ public class LocationController {
      * Локация по id с проверкой доступа текущего персонажа.
      * Используется глубоким переходом по маршруту /chat/location/{locationId}.
      *
-     * Доступ: открытая системная → всем жителям района; публичная → всегда;
+     * Доступ: открытая системная → всем жителям города; публичная → всегда;
      * приватная → только для участника (иначе 403).
      * Закрытая системная локация или отсутствующая локация → 404.
      */
@@ -126,9 +124,9 @@ public class LocationController {
      * Локация по коду с проверкой доступа текущего персонажа.
      * Используется переходом по маршруту /chat/location/{code}.
      *
-     * <p>Код уникален в пределах района, поэтому ищем в районе ПЕРСОНАЖА —
-     * район берётся из БД по characterId, а не из запроса. В URL района нет,
-     * поэтому адресовать локацию чужого района структурно невозможно.</p>
+     * <p>Код уникален в пределах города, поэтому ищем в городе ПЕРСОНАЖА —
+     * город берётся из БД по characterId, а не из запроса. В URL города нет,
+     * поэтому адресовать локацию чужого города структурно невозможно.</p>
      */
     @GetMapping("/by-code/{code}")
     public LocationResponse getLocationByCode(

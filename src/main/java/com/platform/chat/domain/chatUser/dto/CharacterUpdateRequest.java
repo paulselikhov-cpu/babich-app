@@ -5,7 +5,7 @@ import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
 
 /**
- * Обновление полей персонажа из админской таблицы «Персонажи района».
+ * Обновление полей персонажа из админской таблицы «Персонажи города».
  * Все поля опциональны: null — не менять.
  */
 public record CharacterUpdateRequest(

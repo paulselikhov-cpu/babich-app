@@ -75,11 +75,11 @@ public abstract class DomainEvent implements Serializable {
     @Getter
     private final Long targetId;
 
-    /** Тип скоупа — область действия события (район, локация, персонаж и т.п.). */
+    /** Тип скоупа — область действия события (город, локация, персонаж и т.п.). */
     @Getter
     private final ScopeType scopeType;
 
-    /** Идентификатор скоупа — конкретного района/локации/персонажа, к которому относится событие. */
+    /** Идентификатор скоупа — конкретного города/локации/персонажа, к которому относится событие. */
     @Getter
     private final Long scopeId;
 

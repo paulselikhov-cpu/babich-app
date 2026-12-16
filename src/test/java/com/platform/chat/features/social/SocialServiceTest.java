@@ -61,7 +61,7 @@ class SocialServiceTest {
         assertThrows(AccessDeniedException.class, () -> service.change("first", 5, 9, SocialService.Action.REQUEST));
         verifyNoInteractions(relationships);
 
-        second.setDistrictId(1L);
+        second.setCityId(1L);
         when(relationships.findByFirstIdAndSecondId(5, 9)).thenReturn(Optional.of(new Friendship(first, second, 5)));
         assertThrows(AccessDeniedException.class, () -> service.change("second", 9, 5, SocialService.Action.CANCEL));
         verify(relationships, never()).delete(any());
@@ -114,10 +114,10 @@ class SocialServiceTest {
         verifyNoInteractions(relationships, presence);
     }
 
-    private ChatUser character(Long id, Long district) {
+    private ChatUser character(Long id, Long city) {
         ChatUser character = new ChatUser();
         character.setId(id);
-        character.setDistrictId(district);
+        character.setCityId(city);
         when(characters.findById(id)).thenReturn(Optional.of(character));
         when(characters.findByIdForUpdate(id)).thenReturn(Optional.of(character));
         return character;

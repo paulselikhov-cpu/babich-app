@@ -21,6 +21,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -35,16 +36,17 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
      * иначе пользователь не разлогинится, а уйдёт в бесконечный реконнект со старым токеном.
      */
     private static final String UNAUTHORIZED = "401 Unauthorized";
-    private static final Pattern DISTRICT_MAP_TOPIC =
-            Pattern.compile("^/topic/district\\.(\\d+)\\.map-updated$");
+    private static final Pattern CITY_MAP_TOPIC =
+            Pattern.compile("^/topic/city\\.(\\d+)\\.map-updated$");
     private static final Pattern LOCATION_COUNT_TOPIC =
             Pattern.compile("^/topic/location\\.(\\d+)\\.presence-counts$");
-    private static final Pattern NOTIFICATION_TOPIC =
-            Pattern.compile("^/user/queue/notifications\\.(\\d+)$");
-    private static final Pattern UNREAD_TOPIC =
-            Pattern.compile("^/user/queue/(?:unread-updates|chat-acks|social|direct)\\.(\\d+)$");
+    private static final Pattern PERSONAL_TOPIC =
+            Pattern.compile("^/user/exchange/amq\\.direct/(?:notifications|unread-updates|chat-acks|social|direct)\\.(\\d+)$");
+    private static final String CHARACTER_UPDATES = "/user/exchange/amq.direct/character-updated";
+    private static final Set<String> SUBSCRIBE_HEADERS = Set.of("destination", "id", "ack", "receipt");
+    private static final Set<String> UNSUBSCRIBE_HEADERS = Set.of("id", "receipt");
     private static final Pattern DESTINATION_PATTERN_SYNTAX =
-            Pattern.compile("[*?{}]");
+            Pattern.compile("[*?#{}]");
 
     private final JwtService jwtService;
     private final LocationVisitPolicy visits;
@@ -63,10 +65,12 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         }
 
         if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-            rejectUnauthorizedDistrictSubscription(accessor.getDestination(), accessor);
+            validateBrokerHeaders(accessor, SUBSCRIBE_HEADERS);
+            authorizeSubscription(accessor.getDestination(), accessor);
             return message;
         }
         if (StompCommand.UNSUBSCRIBE.equals(accessor.getCommand())) {
+            validateBrokerHeaders(accessor, UNSUBSCRIBE_HEADERS);
             roomDelivery.unsubscribe(accessor.getSessionId(), accessor.getSubscriptionId());
             return message;
         }
@@ -84,6 +88,9 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         if (token == null) {
             throw reject("отсутствует заголовок Authorization в CONNECT-фрейме");
         }
+
+        accessor.removeNativeHeader("Authorization");
+        accessor.removeNativeHeader("authorization");
 
         // extractUsername сам парсит токен, поэтому он и есть проверка валидности:
         // на истёкшем/битом токене бросает JwtException. Ловить его здесь обязательно —
@@ -115,10 +122,17 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         return message;
     }
 
-    private void rejectUnauthorizedDistrictSubscription(
+    private void validateBrokerHeaders(StompHeaderAccessor accessor, Set<String> allowed) {
+        if (accessor.toNativeHeaderMap().entrySet().stream()
+                .anyMatch(header -> !allowed.contains(header.getKey()) || header.getValue().size() != 1)) {
+            throw new MessagingException("Недопустимые заголовки подписки");
+        }
+    }
+
+    private void authorizeSubscription(
             String destination, StompHeaderAccessor accessor) {
         if (destination == null) {
-            return;
+            throw new MessagingException("Не указан адрес подписки");
         }
 
         String username = accessor.getUser() == null ? null : accessor.getUser().getName();
@@ -128,20 +142,17 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         if (DESTINATION_PATTERN_SYNTAX.matcher(destination).find()) {
             throw new MessagingException("Подписка на шаблонные destination запрещена");
         }
-        if (destination.startsWith("/queue/")) {
-            throw new MessagingException("Личная очередь доступна через адрес пользователя");
-        }
-        Matcher mapTopic = DISTRICT_MAP_TOPIC.matcher(destination);
+        Matcher mapTopic = CITY_MAP_TOPIC.matcher(destination);
         if (mapTopic.matches()) {
-            chatUserService.getChatUserByUserNameAndDistrict(username, Long.parseLong(mapTopic.group(1)));
+            chatUserService.getChatUserByUserNameAndCity(username, Long.parseLong(mapTopic.group(1)));
             return;
         }
 
         Matcher roomTopic = RoomDeliveryInterceptor.ROOM_TOPIC.matcher(destination);
         if (roomTopic.matches()) {
             Long roomId = Long.parseLong(roomTopic.group(1));
-            Long districtId = locationService.getRoomDistrictId(roomId);
-            var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
+            Long cityId = locationService.getRoomCityId(roomId);
+            var character = chatUserService.getChatUserByUserNameAndCity(username, cityId);
             locationService.assertRoomAccessible(roomId, character.getId());
             long version = visits.requireRoom(character.getId(), roomId);
             roomDelivery.allow(accessor.getSessionId(), accessor.getSubscriptionId(), destination,
@@ -152,8 +163,8 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         Matcher presenceTopic = RoomDeliveryInterceptor.LOCATION_TOPIC.matcher(destination);
         if (presenceTopic.matches()) {
             Long locationId = Long.parseLong(presenceTopic.group(1));
-            Long districtId = locationService.getLocationDistrictId(locationId);
-            var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
+            Long cityId = locationService.getLocationCityId(locationId);
+            var character = chatUserService.getChatUserByUserNameAndCity(username, cityId);
             locationService.assertLocationAccessible(locationId, character.getId());
             visits.requireLocation(character.getId(), locationId);
             roomDelivery.allow(accessor.getSessionId(), accessor.getSubscriptionId(), destination,
@@ -164,26 +175,21 @@ public class JwtChannelInterceptor implements ChannelInterceptor {
         Matcher countTopic = LOCATION_COUNT_TOPIC.matcher(destination);
         if (countTopic.matches()) {
             Long locationId = Long.parseLong(countTopic.group(1));
-            Long districtId = locationService.getLocationDistrictId(locationId);
-            var character = chatUserService.getChatUserByUserNameAndDistrict(username, districtId);
+            Long cityId = locationService.getLocationCityId(locationId);
+            var character = chatUserService.getChatUserByUserNameAndCity(username, cityId);
             locationService.assertLocationAccessible(locationId, character.getId());
             return;
         }
 
-        Matcher notificationTopic = NOTIFICATION_TOPIC.matcher(destination);
-        if (notificationTopic.matches()) {
-            Long characterId = Long.parseLong(notificationTopic.group(1));
+        if (CHARACTER_UPDATES.equals(destination)) return;
+        Matcher personalTopic = PERSONAL_TOPIC.matcher(destination);
+        if (personalTopic.matches()) {
+            Long characterId = Long.parseLong(personalTopic.group(1));
             chatUserService.assertCharacterOwnedBy(username, characterId);
             chatUserService.getChatUserById(characterId);
             return;
         }
-
-        Matcher unreadTopic = UNREAD_TOPIC.matcher(destination);
-        if (unreadTopic.matches()) {
-            Long characterId = Long.parseLong(unreadTopic.group(1));
-            chatUserService.assertCharacterOwnedBy(username, characterId);
-            chatUserService.getChatUserById(characterId);
-        }
+        throw new MessagingException("Недоступный адрес подписки");
     }
 
     private String extractToken(StompHeaderAccessor accessor) {

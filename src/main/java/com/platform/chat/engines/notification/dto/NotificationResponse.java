@@ -4,7 +4,7 @@ import com.platform.chat.engines.notification.entity.Notification;
 import java.time.Instant;
 import java.util.Map;
 
-/** DTO для WS-пуша в /user/{username}/queue/notifications. */
+/** DTO для WS-пуша в /user/{username}/exchange/amq.direct/notifications. */
 public record NotificationResponse(
         Long id,
         Long recipientCharacterId,

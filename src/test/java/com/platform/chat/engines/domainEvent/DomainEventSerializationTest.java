@@ -54,7 +54,7 @@ class DomainEventSerializationTest {
                 new ElectionStartedEvent(1L, 10L, 5L),
                 new ElectionClosedEvent(1L, 10L, "Вася"),
                 new ItemPurchasedEvent(2L, 3L, 4L, 120L, 2L),
-                new PollClosedEvent(1L, 10L, "ELECTION", "DISTRICT")
+                new PollClosedEvent(1L, 10L, "ELECTION", "CITY")
         );
     }
 

@@ -6,7 +6,7 @@ import com.platform.chat.domain.chatUser.enums.PersonLevel;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.chatUser.service.PersonLevelService;
 
-import com.platform.chat.engines.poll.dto.DistrictElectionView;
+import com.platform.chat.engines.poll.dto.CityElectionView;
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.entity.PollCandidate;
 import com.platform.chat.engines.poll.entity.PollVote;
@@ -37,20 +37,20 @@ public class ElectionController {
     private final PersonLevelService personLevelService;
 
     /**
-     * Шаг 1: Инициировать выборы в районе.
+     * Шаг 1: Инициировать выборы в городе.
      * Инициатор автоматически становится первым кандидатом.
      */
     @PostMapping("/initiate")
     public ResponseEntity<?> initiate(
-            @RequestParam Long districtId,
+            @RequestParam Long cityId,
             Principal principal) {
-        ChatUser user = requireDistrictCharacter(districtId, principal);
+        ChatUser user = requireCityCharacter(cityId, principal);
         // Гейт 3-го уровня: только персонажи с LV3+ могут инициировать выборы
         if (!personLevelService.hasMinLevel(user, PersonLevel.LEVEL_3)) {
             return ResponseEntity.badRequest().body(Map.of("message", "Требуется 3-й уровень персонажа"));
         }
         try {
-            Poll poll = electionService.initiateElection(districtId, user.getId());
+            Poll poll = electionService.initiateElection(cityId, user.getId());
             return ResponseEntity.ok(poll);
         } catch (IllegalStateException | IllegalArgumentException e) {
             // Гейт-условие сценария №2: нет мэра / нет параллельных выборов
@@ -119,8 +119,8 @@ public class ElectionController {
     @GetMapping("/{pollId}")
     public ResponseEntity<Poll> getStatus(@PathVariable Long pollId, Principal principal) {
         try {
-            Poll poll = requireDistrictElection(pollId);
-            requireDistrictCharacter(poll.getScopeId(), principal);
+            Poll poll = requireCityElection(pollId);
+            requireCityCharacter(poll.getScopeId(), principal);
             return ResponseEntity.ok(poll);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.notFound().build();
@@ -133,8 +133,8 @@ public class ElectionController {
     @GetMapping("/{pollId}/candidates")
     public ResponseEntity<List<PollCandidate>> getCandidates(
             @PathVariable Long pollId, Principal principal) {
-        Poll poll = requireDistrictElection(pollId);
-        requireDistrictCharacter(poll.getScopeId(), principal);
+        Poll poll = requireCityElection(pollId);
+        requireCityCharacter(poll.getScopeId(), principal);
         return ResponseEntity.ok(electionService.getCandidates(pollId));
     }
 
@@ -144,52 +144,52 @@ public class ElectionController {
     @GetMapping("/{pollId}/results")
     public ResponseEntity<Map<Long, Integer>> getResults(
             @PathVariable Long pollId, Principal principal) {
-        Poll poll = requireDistrictElection(pollId);
-        requireDistrictCharacter(poll.getScopeId(), principal);
+        Poll poll = requireCityElection(pollId);
+        requireCityCharacter(poll.getScopeId(), principal);
         return ResponseEntity.ok(electionService.getResults(pollId));
     }
 
     /**
-     * Получить все выборы в районе.
+     * Получить все выборы в городе.
      */
-    @GetMapping("/district/{districtId}")
-    public ResponseEntity<List<Poll>> getByDistrict(
-            @PathVariable Long districtId, Principal principal) {
-        requireDistrictCharacter(districtId, principal);
-        return ResponseEntity.ok(electionService.getElectionsInDistrict(districtId));
+    @GetMapping("/city/{cityId}")
+    public ResponseEntity<List<Poll>> getByCity(
+            @PathVariable Long cityId, Principal principal) {
+        requireCityCharacter(cityId, principal);
+        return ResponseEntity.ok(electionService.getElectionsInCity(cityId));
     }
 
     /**
-     * Состояние выборов района для мини-таблицы на Площади Ленина
+     * Состояние выборов города для мини-таблицы на Площади Ленина
      * (активное голосование либо результат последнего).
      */
-    @GetMapping("/district/{districtId}/overview")
-    public ResponseEntity<DistrictElectionView> getOverview(
-            @PathVariable Long districtId,
+    @GetMapping("/city/{cityId}/overview")
+    public ResponseEntity<CityElectionView> getOverview(
+            @PathVariable Long cityId,
             Principal principal) {
-        ChatUser character = requireDistrictCharacter(districtId, principal);
-        return ResponseEntity.ok(electionService.getDistrictOverview(districtId, character.getId()));
+        ChatUser character = requireCityCharacter(cityId, principal);
+        return ResponseEntity.ok(electionService.getCityOverview(cityId, character.getId()));
     }
 
     private ChatUser requireElectionCharacter(Long pollId, Principal principal) {
-        Poll poll = requireDistrictElection(pollId);
-        return requireDistrictCharacter(poll.getScopeId(), principal);
+        Poll poll = requireCityElection(pollId);
+        return requireCityCharacter(poll.getScopeId(), principal);
     }
 
-    private Poll requireDistrictElection(Long pollId) {
+    private Poll requireCityElection(Long pollId) {
         Poll poll = electionService.getStatus(pollId);
         if (poll.getPollType() != PollType.ELECTION
-                || poll.getScopeType() != ScopeType.DISTRICT) {
-            throw new IllegalArgumentException("Голосование не является выборами района");
+                || poll.getScopeType() != ScopeType.CITY) {
+            throw new IllegalArgumentException("Голосование не является выборами города");
         }
         return poll;
     }
 
-    private ChatUser requireDistrictCharacter(Long districtId, Principal principal) {
+    private ChatUser requireCityCharacter(Long cityId, Principal principal) {
         if (principal == null) {
-            throw new AccessDeniedException("Выборы доступны только жителям своего района");
+            throw new AccessDeniedException("Выборы доступны только жителям своего города");
         }
-        return chatUserService.getChatUserByUserNameAndDistrict(principal.getName(), districtId);
+        return chatUserService.getChatUserByUserNameAndCity(principal.getName(), cityId);
     }
 
     /** Единый ответ 400 для гейтов и недопустимых состояний. */

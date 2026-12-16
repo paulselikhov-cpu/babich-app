@@ -33,7 +33,7 @@ import static org.mockito.Mockito.*;
  * не требует прямого вызова из ElectionService.
  *
  * Проверяет: при получении события — сохраняется уведомление и шлётся WS-пуш
- * каждому жителю района. listener не падает на пустом районе.
+ * каждому жителю города. listener не падает на пустом городе.
  */
 @ExtendWith(MockitoExtension.class)
 class NotificationEventListenerTest {
@@ -68,18 +68,18 @@ class NotificationEventListenerTest {
     @Test
     void shouldNotifyAndPushToAllResidents() {
         // given
-        Long districtId = 1L;
+        Long cityId = 1L;
         Long pollId = 10L;
         String winnerName = "Иван Иванов";
 
-        ChatUser resident1 = createResident(100L, "user1", districtId);
-        ChatUser resident2 = createResident(200L, "user2", districtId);
+        ChatUser resident1 = createResident(100L, "user1", cityId);
+        ChatUser resident2 = createResident(200L, "user2", cityId);
         List<ChatUser> residents = List.of(resident1, resident2);
 
         Notification notification1 = createNotification(resident1.getId(), pollId);
         Notification notification2 = createNotification(resident2.getId(), pollId);
 
-        when(chatUserRepository.findByDistrictId(districtId)).thenReturn(residents);
+        when(chatUserRepository.findByCityId(cityId)).thenReturn(residents);
         when(notificationService.notify(
                 eq(resident1.getId()), anyString(), anyString(), eq("ELECTION_RESULT"), eq(pollId)))
                 .thenReturn(notification1);
@@ -87,7 +87,7 @@ class NotificationEventListenerTest {
                 eq(resident2.getId()), anyString(), anyString(), eq("ELECTION_RESULT"), eq(pollId)))
                 .thenReturn(notification2);
 
-        ElectionClosedEvent event = new ElectionClosedEvent(districtId, pollId, winnerName);
+        ElectionClosedEvent event = new ElectionClosedEvent(cityId, pollId, winnerName);
 
         // when
         listener.onElectionClosed(event);
@@ -98,11 +98,11 @@ class NotificationEventListenerTest {
 
         // and — WS-пуш отправлен каждому resident
         verify(messagingTemplate, times(2))
-                .convertAndSendToUser(anyString(), eq("/queue/notifications"), any(NotificationResponse.class));
+                .convertAndSendToUser(anyString(), startsWith("/exchange/amq.direct/notifications."), any(NotificationResponse.class));
 
         // and — WS-пуш содержит правильные данные (проверяем первого)
         verify(messagingTemplate).convertAndSendToUser(
-                eq("user1"), eq("/queue/notifications"), responseCaptor.capture());
+                eq("user1"), eq("/exchange/amq.direct/notifications." + resident1.getId()), responseCaptor.capture());
         NotificationResponse response = responseCaptor.getValue();
         assertThat(response.title()).isEqualTo("Выборы мэра завершены");
         assertThat(response.notificationType()).isEqualTo("ELECTION_RESULT");
@@ -112,7 +112,7 @@ class NotificationEventListenerTest {
     @Test
     void shouldSkipWhenNoResidents() {
         // given
-        when(chatUserRepository.findByDistrictId(anyLong())).thenReturn(List.of());
+        when(chatUserRepository.findByCityId(anyLong())).thenReturn(List.of());
         ElectionClosedEvent event = new ElectionClosedEvent(1L, 10L, "Иван");
 
         // when
@@ -160,7 +160,7 @@ class NotificationEventListenerTest {
 
         // and — WS-пуш адресован именно этому персонажу, а ответ несёт data
         verify(messagingTemplate).convertAndSendToUser(
-                eq("petrov"), eq("/queue/notifications"), responseCaptor.capture());
+                eq("petrov"), eq("/exchange/amq.direct/notifications." + characterId), responseCaptor.capture());
         NotificationResponse response = responseCaptor.getValue();
         assertThat(response.notificationType()).isEqualTo("APPLICATION_RESULT");
         assertThat(response.relatedEntityId()).isEqualTo(10L);
@@ -183,11 +183,11 @@ class NotificationEventListenerTest {
         verify(messagingTemplate, never()).convertAndSendToUser(anyString(), anyString(), any());
     }
 
-    private static ChatUser createResident(Long id, String username, Long districtId) {
+    private static ChatUser createResident(Long id, String username, Long cityId) {
         ChatUser user = new ChatUser();
         user.setId(id);
         user.setUsername(username);
-        user.setDistrictId(districtId);
+        user.setCityId(cityId);
         return user;
     }
 

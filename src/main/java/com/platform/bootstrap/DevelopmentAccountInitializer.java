@@ -7,8 +7,8 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
@@ -42,7 +42,7 @@ import org.springframework.util.StringUtils;
 import java.util.UUID;
 
 @Component
-@Profile("!prod")
+@Profile("!prod & !cluster-peer")
 @RequiredArgsConstructor
 @Slf4j
 public class DevelopmentAccountInitializer implements ApplicationRunner {
@@ -52,7 +52,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private static final String KISSKA_USERNAME = "kisska";
     private static final String KISSKA_EMAIL = "kisska@local.test";
     private static final String KISSKA_CHARACTER_NAME = "Лена";
-    private static final String DISTRICT_CODE = "CENTRAL";
+    private static final String CITY_CODE = "CENTRAL";
     private static final String HOME_CODE = "JOKSHOME";
     private static final String HOME_TEMPLATE = "KHRUSHCHEVKA";
     private static final String TEST_MESSAGE_PREFIX = "[DEV TEST] ";
@@ -62,7 +62,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private final Environment environment;
     private final UserRepository userRepository;
     private final ChatUserRepository chatUserRepository;
-    private final DistrictRepository districtRepository;
+    private final CityRepository cityRepository;
     private final ChatUserService chatUserService;
     private final LocationRepository locationRepository;
     private final LocationTemplateRepository locationTemplateRepository;
@@ -93,11 +93,11 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
             return;
         }
 
-        District district = districtRepository.findByCode(DISTRICT_CODE)
+        City city = cityRepository.findByCode(CITY_CODE)
                 .orElseThrow(() -> new IllegalStateException(
-                        "Default development account requires the CENTRAL district"));
+                        "Default development account requires the CENTRAL city"));
 
-        if (StringUtils.hasText(socialPassword)) seedSocial(district, socialPassword);
+        if (StringUtils.hasText(socialPassword)) seedSocial(city, socialPassword);
 
         if (StringUtils.hasText(joksPassword)) {
             joks = ensureAccount(USERNAME, EMAIL, joksPassword);
@@ -106,30 +106,30 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
             kisska = ensureAccount(KISSKA_USERNAME, KISSKA_EMAIL, kisskaPassword);
         }
 
-        ChatUser joksCharacter = joks == null ? null : ensureCharacter(joks, district, CHARACTER_NAME);
+        ChatUser joksCharacter = joks == null ? null : ensureCharacter(joks, city, CHARACTER_NAME);
         if (joksCharacter != null) {
             ensureHome(joksCharacter);
         }
         ChatUser kisskaCharacter = kisska == null
                 ? null
-                : ensureCharacter(kisska, district, KISSKA_CHARACTER_NAME);
+                : ensureCharacter(kisska, city, KISSKA_CHARACTER_NAME);
 
         if (joksCharacter == null || kisskaCharacter == null) {
             log.info("Development chat messages skipped: both joks and kisska accounts must be available");
             return;
         }
         locationService.createDevelopmentNeighbor(freeHomeTemplate().getId(), kisskaCharacter.getId());
-        seedMayorScenario(district, joksCharacter, kisskaCharacter);
+        seedMayorScenario(city, joksCharacter, kisskaCharacter);
 
-        seedMessages(district, joksCharacter, kisskaCharacter,
+        seedMessages(city, joksCharacter, kisskaCharacter,
                 SystemLocationCode.CITY_HALL, RoomCode.DEFAULT, CITY_HALL_TEST_MESSAGES_PER_AUTHOR);
-        seedMessages(district, joksCharacter, kisskaCharacter,
+        seedMessages(city, joksCharacter, kisskaCharacter,
                 SystemLocationCode.LENIN_SQUARE, RoomCode.LENIN_SQUARE_MAIN,
                 LENIN_SQUARE_TEST_MESSAGES_PER_AUTHOR);
         log.info("Default development accounts, characters, and chat messages are ready");
     }
 
-    private void seedSocial(District central, String password) {
+    private void seedSocial(City central, String password) {
         ChatUser first = ensureSocialCharacter(central, "social-one", "Леонид", password);
         ChatUser second = ensureSocialCharacter(central, "social-two", "Ирина", password);
         social.change(first.getUsername(), first.getId(), second.getId(), SocialService.Action.REQUEST);
@@ -140,21 +140,21 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         direct.send(second.getUsername(), second.getId(), conversation,
                 UUID.fromString("a6bc240e-39c1-4f33-a58d-b624c0a7a370"), "[DEV TEST] Привет, Леонид!");
 
-        District other = districtRepository.findByCode("DEV_SOCIAL").orElseGet(() -> {
-            var district = new District();
-            district.setCode("DEV_SOCIAL");
-            district.setName("Соседний город");
-            districtRepository.save(district);
+        City other = cityRepository.findByCode("DEV_SOCIAL").orElseGet(() -> {
+            var city = new City();
+            city.setCode("DEV_SOCIAL");
+            city.setName("Соседний город");
+            cityRepository.save(city);
             places.saveAll(map.layout().places().stream()
-                    .map(plot -> new Place(district, plot.key())).toList());
-            return district;
+                    .map(plot -> new Place(city, plot.key())).toList());
+            return city;
         });
         ensureSocialCharacter(other, "social-other", "Саша", password);
-        if (locationRepository.findByDistrictIdAndCode(other.getId(), SystemLocationCode.CITY_HALL).isEmpty()) {
-            var centralHall = locationRepository.findByDistrictIdAndCode(central.getId(), SystemLocationCode.CITY_HALL).orElseThrow();
+        if (locationRepository.findByCityIdAndCode(other.getId(), SystemLocationCode.CITY_HALL).isEmpty()) {
+            var centralHall = locationRepository.findByCityIdAndCode(central.getId(), SystemLocationCode.CITY_HALL).orElseThrow();
             var hall = new Location();
-            hall.setDistrict(other);
-            hall.setPlace(places.findByDistrictIdAndLayoutKey(other.getId(), centralHall.getPlace().getLayoutKey()).orElseThrow());
+            hall.setCity(other);
+            hall.setPlace(places.findByCityIdAndLayoutKey(other.getId(), centralHall.getPlace().getLayoutKey()).orElseThrow());
             hall.setCode(SystemLocationCode.CITY_HALL);
             hall.setName(centralHall.getName());
             hall.setType(LocationType.SYSTEM);
@@ -167,28 +167,28 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         }
     }
 
-    private ChatUser ensureSocialCharacter(District district, String username, String name, String password) {
-        return ensureCharacter(ensureAccount(username, username + "@local.test", password), district, name);
+    private ChatUser ensureSocialCharacter(City city, String username, String name, String password) {
+        return ensureCharacter(ensureAccount(username, username + "@local.test", password), city, name);
     }
 
-    private void seedMayorScenario(District district, ChatUser mayor, ChatUser applicant) {
+    private void seedMayorScenario(City city, ChatUser mayor, ChatUser applicant) {
         if (!environment.getProperty("BABICH_DEVELOPMENT_MAYOR_LEVEL_UP", Boolean.class, false)
-                || district.getDistrictLevel() != 1 || district.getDistrictXp() != 0) return;
+                || city.getCityLevel() != 1 || city.getCityXp() != 0) return;
 
         mayor.setCivicRole(CivicRole.MAYOR);
-        var office = locationRepository.findByDistrictIdAndCode(district.getId(), SystemLocationCode.CITY_HALL)
+        var office = locationRepository.findByCityIdAndCode(city.getId(), SystemLocationCode.CITY_HALL)
                 .orElseThrow();
         office.getWallet().setBalance(Math.max(5000, office.getWallet().getBalance()));
         for (int i = 0; i < 3; i++) {
-            var application = applications.createPendingApplication(applicant.getUserId(), applicant.getId(), district.getId(),
+            var application = applications.createPendingApplication(applicant.getUserId(), applicant.getId(), city.getId(),
                     ApplicationType.REGISTER_PASSPORT, "{}");
             applications.rejectApplication(application.getId(), "Заявка отклонена в тестовом сценарии",
-                    mayor.getId(), district.getId(), true);
+                    mayor.getId(), city.getId(), true);
         }
     }
 
     private void ensureHome(ChatUser character) {
-        if (locationRepository.existsByDistrictIdAndCode(character.getDistrictId(), HOME_CODE)) {
+        if (locationRepository.existsByCityIdAndCode(character.getCityId(), HOME_CODE)) {
             return;
         }
 
@@ -233,18 +233,18 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         return userRepository.save(user);
     }
 
-    private ChatUser ensureCharacter(User user, District district, String characterName) {
-        ChatUser character = chatUserRepository.findByUserIdAndDistrictId(user.getId(), district.getId())
+    private ChatUser ensureCharacter(User user, City city, String characterName) {
+        ChatUser character = chatUserRepository.findByUserIdAndCityId(user.getId(), city.getId())
                 .orElse(null);
         if (character == null) {
             CreateChatUserRequest request = new CreateChatUserRequest();
             request.setCharacterName(characterName);
-            request.setDistrictId(district.getId());
+            request.setCityId(city.getId());
             return chatUserService.createChatUser(user.getId(), request);
         }
 
         if (!characterName.equals(character.getCharacterName())) {
-            if (chatUserRepository.existsByCharacterNameAndDistrictId(characterName, district.getId())) {
+            if (chatUserRepository.existsByCharacterNameAndCityId(characterName, city.getId())) {
                 throw new IllegalStateException(
                         "Cannot rename development character: name is already in use in CENTRAL");
             }
@@ -255,14 +255,14 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     }
 
     private void seedMessages(
-            District district,
+            City city,
             ChatUser joksCharacter,
             ChatUser kisskaCharacter,
             String locationCode,
             RoomCode roomCode,
             int targetPerAuthor
     ) {
-        Location location = locationRepository.findByDistrictIdAndCode(district.getId(), locationCode)
+        Location location = locationRepository.findByCityIdAndCode(city.getId(), locationCode)
                 .orElseThrow(() -> new IllegalStateException(
                         "Development chat location is missing: " + locationCode));
         Room room = roomRepository.findByLocationIdOrderByOrderIndex(location.getId()).stream()

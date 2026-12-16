@@ -130,6 +130,19 @@
 		</dependency>
 	</dependencies>
 
+	<profiles>
+		<profile>
+			<id>stomp-relay</id>
+			<dependencies>
+				<dependency>
+					<groupId>io.projectreactor.netty</groupId>
+					<artifactId>reactor-netty-core</artifactId>
+					<scope>runtime</scope>
+				</dependency>
+			</dependencies>
+		</profile>
+	</profiles>
+
 	<build>
 		<plugins>
 			<plugin>

@@ -17,8 +17,8 @@ public class MayorApplicationAction {
     @Column(name = "application_id")
     private Long applicationId;
 
-    @Column(name = "district_id", nullable = false)
-    private Long districtId;
+    @Column(name = "city_id", nullable = false)
+    private Long cityId;
 
     @Column(name = "mayor_character_id", nullable = false)
     private Long mayorCharacterId;

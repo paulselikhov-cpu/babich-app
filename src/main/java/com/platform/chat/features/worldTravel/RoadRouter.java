@@ -27,7 +27,7 @@ class RoadRouter {
         }
     }
 
-    List<RoutePoint> path(String from, String to, int districtLevel) {
+    List<RoutePoint> path(String from, String to, int cityLevel) {
         var queue = new PriorityQueue<Candidate>(Comparator.comparingDouble(Candidate::length).thenComparing(Candidate::node));
         Map<String, Double> distance = new HashMap<>();
         Map<String, String> previous = new HashMap<>();
@@ -38,7 +38,7 @@ class RoadRouter {
             if (current.length() > distance.get(current.node())) continue;
             if (current.node().equals(to)) break;
             for (var connection : connections.getOrDefault(current.node(), List.of())) {
-                if (connection.minimumLevel() > districtLevel) continue;
+                if (connection.minimumLevel() > cityLevel) continue;
                 double length = current.length() + connection.length();
                 if (length >= distance.getOrDefault(connection.target(), Double.POSITIVE_INFINITY)) continue;
                 distance.put(connection.target(), length);

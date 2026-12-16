@@ -15,4 +15,7 @@ public class WorldInstance {
 
     @Column(nullable = false)
     private UUID worldId;
+
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private long realtimeRevision;
 }

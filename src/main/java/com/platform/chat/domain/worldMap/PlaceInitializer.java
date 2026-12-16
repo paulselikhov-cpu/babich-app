@@ -19,9 +19,9 @@ public class PlaceInitializer implements ApplicationRunner {
     @Transactional
     public void run(ApplicationArguments args) {
         jdbc.batchUpdate("""
-                INSERT INTO world_places (district_id, layout_key)
-                SELECT id, ? FROM districts
-                ON CONFLICT (district_id, layout_key) DO NOTHING
+                INSERT INTO world_places (city_id, layout_key)
+                SELECT id, ? FROM cities
+                ON CONFLICT (city_id, layout_key) DO NOTHING
                 """, catalog.layout().places().stream()
                 .map(plot -> new Object[] {plot.key()}).toList());
     }

@@ -19,8 +19,8 @@ public class ApplicationQueryService {
     private final ApplicationRepository applicationRepository;
 
     /** Заявки пользователя (внешний User.id), свежие сверху. */
-    public List<ApplicationSummary> getMyApplications(Long userId, Long districtId) {
-        return applicationRepository.findByUserIdAndDistrictIdOrderByCreatedAtDesc(userId, districtId).stream()
+    public List<ApplicationSummary> getMyApplications(Long userId, Long cityId) {
+        return applicationRepository.findByUserIdAndCityIdOrderByCreatedAtDesc(userId, cityId).stream()
                 .map(ApplicationSummary::from)
                 .toList();
     }
@@ -32,9 +32,9 @@ public class ApplicationQueryService {
                 .toList();
     }
 
-    /** Заявки района, свежие сверху; districtId хранится как идентификаторный снимок. */
-    public List<ApplicationSummary> getAllApplicationsByDistrictId(Long districtId) {
-        return applicationRepository.findAllByDistrictIdOrderByCreatedAtDesc(districtId).stream()
+    /** Заявки города, свежие сверху; cityId хранится как идентификаторный снимок. */
+    public List<ApplicationSummary> getAllApplicationsByCityId(Long cityId) {
+        return applicationRepository.findAllByCityIdOrderByCreatedAtDesc(cityId).stream()
                 .map(ApplicationSummary::from)
                 .toList();
     }

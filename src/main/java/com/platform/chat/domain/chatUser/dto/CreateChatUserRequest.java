@@ -12,8 +12,8 @@ public class CreateChatUserRequest {
     @Size(min = 2, max = 50, message = "Имя персонажа должно быть от 2 до 50 символов")
     private String characterName;
 
-    @NotNull(message = "Район обязателен")
-    private Long districtId;
+    @NotNull(message = "Город обязателен")
+    private Long cityId;
 
     private String gender;
     private Double weight;

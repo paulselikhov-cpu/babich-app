@@ -52,11 +52,11 @@ public class EntranceLocationsController {
             @RequestParam(defaultValue = "") String q, @RequestParam(required = false) LocationType type) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         var character = characters.getChatUserById(characterId);
-        var entrance = entrances.findByIdAndPlaceDistrictId(entranceId, character.getDistrictId())
+        var entrance = entrances.findByIdAndPlaceCityId(entranceId, character.getCityId())
                 .filter(candidate -> candidate.getBuilding().getMode() == Building.Mode.DIRECTORY)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Подъезд не найден"));
         var plot = catalog.plot(entrance.getPlace().getLayoutKey());
-        if (catalog.minimumLevel(plot) > entrance.getPlace().getDistrict().getDistrictLevel()) {
+        if (catalog.minimumLevel(plot) > entrance.getPlace().getCity().getCityLevel()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
         if (cursor < 0 || limit < 1 || limit > 50 || q.length() > 100) {

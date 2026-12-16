@@ -1,7 +1,7 @@
 package com.platform.chat.features.mayorElection.scheduledCheck;
 
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.engines.scheduledCheck.DistrictCheckType;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.engines.scheduledCheck.CityCheckType;
 import com.platform.chat.engines.scheduledCheck.entity.ScheduledCheck;
 import com.platform.chat.engines.scheduledCheck.models.ScheduledCheckHandler;
 import com.platform.chat.features.mayorElection.service.ElectionService;
@@ -16,13 +16,13 @@ public class MayorActivityExpired implements ScheduledCheckHandler {
 
     @Override
     public String checkType() {
-        return DistrictCheckType.MAYOR_ACTIVITY_EXPIRED;
+        return CityCheckType.MAYOR_ACTIVITY_EXPIRED;
     }
 
     @Override
     public void handle(ScheduledCheck check) {
-        if (!District.class.getSimpleName().equals(check.getEntityType())) {
-            throw new IllegalArgumentException("Проверка активности ожидает район");
+        if (!City.class.getSimpleName().equals(check.getEntityType())) {
+            throw new IllegalArgumentException("Проверка активности ожидает город");
         }
         electionService.startInactivityElection(check.getEntityId(), check.getDueAt());
     }

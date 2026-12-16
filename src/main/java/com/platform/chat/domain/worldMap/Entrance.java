@@ -10,7 +10,7 @@ import org.hibernate.annotations.OnDeleteAction;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "world_entrances", uniqueConstraints = {
+@Table(name = "world_entrances", indexes = @Index(name = "ix_world_entrances_place", columnList = "place_id"), uniqueConstraints = {
         @UniqueConstraint(columnNames = {"building_id", "entrance_number"}),
         @UniqueConstraint(columnNames = {"id", "place_id"})
 })

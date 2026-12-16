@@ -1,14 +1,14 @@
 @ApplicationModule(
         allowedDependencies = {
                 "chat.domain.chatUser",
-                "chat.domain.district",
+                "chat.domain.city",
                 "chat.domain.location",
                 "chat.domain.wallet",
                 "chat.engines.application",
                 "chat.engines.domainEvent",
                 "chat.engines.scheduledCheck",
-                "chat.features.districtNews::dto",
-                "chat.features.districtNews::service"
+                "chat.features.cityNews::dto",
+                "chat.features.cityNews::service"
         },
         type = ApplicationModule.Type.CLOSED
 )

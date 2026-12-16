@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
  * <p>Делегирует в {@link ElectionService#closeElection(Long)} — тот же путь,
  * что и ручное закрытие: closePoll → подсчёт голосов → ElectionResultHandlerAdapter
  * (найден PollResultDispatcher по типу голосования) → публикация
- * ElectionClosedEvent (уведомления жителям района уходят через
+ * ElectionClosedEvent (уведомления жителям города уходят через
  * NotificationEventListener).</p>
  */
 @Component

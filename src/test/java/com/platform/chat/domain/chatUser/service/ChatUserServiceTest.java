@@ -5,7 +5,7 @@ import com.platform.auth.repository.UserRepository;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class ChatUserServiceTest {
     private PersonLevelService personLevelService;
 
     @Mock
-    private DistrictRepository districtRepository;
+    private CityRepository cityRepository;
 
     @Mock
     private SystemLocationOwnershipService systemLocationOwnershipService;
@@ -56,7 +56,7 @@ class ChatUserServiceTest {
     /** Персонаж id=10, аккаунт id=1, username «vasya». */
     private ChatUser ownCharacter;
 
-    /** Второй персонаж того же аккаунта (другой район). */
+    /** Второй персонаж того же аккаунта (другой город). */
     private ChatUser ownSecondCharacter;
 
     /** Персонаж id=20 чужого аккаунта id=2. */
@@ -71,8 +71,8 @@ class ChatUserServiceTest {
 
     @Test
     void publicProfileIsLimitedToTheViewersCity() {
-        ownCharacter.setDistrictId(3L);
-        foreignCharacter.setDistrictId(4L);
+        ownCharacter.setCityId(3L);
+        foreignCharacter.setCityId(4L);
         foreignCharacter.setCharacterName("Лена");
         when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
         when(chatUserRepository.findById(10L)).thenReturn(Optional.of(ownCharacter));
@@ -81,7 +81,7 @@ class ChatUserServiceTest {
         assertThatThrownBy(() -> chatUserService.publicProfile("vasya", 10L, 20L))
                 .isInstanceOf(AccessDeniedException.class);
 
-        foreignCharacter.setDistrictId(3L);
+        foreignCharacter.setCityId(3L);
         when(personLevelService.getLevelNumber(foreignCharacter)).thenReturn(2L);
         var profile = chatUserService.publicProfile("vasya", 10L, 20L);
         assertThat(profile.characterName()).isEqualTo("Лена");
@@ -161,23 +161,23 @@ class ChatUserServiceTest {
     }
 
     @Test
-    void resolvesCharacterByAccountAndRequestedDistrict() {
+    void resolvesCharacterByAccountAndRequestedCity() {
         when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
-        when(chatUserRepository.findByUserIdAndDistrictId(1L, 7L))
+        when(chatUserRepository.findByUserIdAndCityId(1L, 7L))
                 .thenReturn(Optional.of(ownCharacter));
 
-        assertThat(chatUserService.getChatUserByUserNameAndDistrict("vasya", 7L))
+        assertThat(chatUserService.getChatUserByUserNameAndCity("vasya", 7L))
                 .isSameAs(ownCharacter);
     }
 
     @Test
-    void rejectsAccountWithoutCharacterInRequestedDistrict() {
+    void rejectsAccountWithoutCharacterInRequestedCity() {
         when(userRepository.findByUsername("vasya")).thenReturn(Optional.of(account(1L, "vasya")));
-        when(chatUserRepository.findByUserIdAndDistrictId(1L, 7L)).thenReturn(Optional.empty());
+        when(chatUserRepository.findByUserIdAndCityId(1L, 7L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> chatUserService.getChatUserByUserNameAndDistrict("vasya", 7L))
+        assertThatThrownBy(() -> chatUserService.getChatUserByUserNameAndCity("vasya", 7L))
                 .isInstanceOf(AccessDeniedException.class)
-                .hasMessageContaining("нет персонажа в этом районе");
+                .hasMessageContaining("нет персонажа в этом городе");
     }
 
     @Test

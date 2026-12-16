@@ -11,7 +11,7 @@ import com.platform.chat.domain.chatUser.enums.ChatRole;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.enums.Profession;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import lombok.RequiredArgsConstructor;
@@ -34,7 +34,7 @@ public class ChatUserService {
     private final ChatUserRepository chatUserRepository;
     private final UserRepository userRepository;
     private final PersonLevelService personLevelService;
-    private final DistrictRepository districtRepository;
+    private final CityRepository cityRepository;
     private final SystemLocationOwnershipService systemLocationOwnershipService;
 
     // получить всех персонажей
@@ -61,8 +61,8 @@ public class ChatUserService {
                 .orElseThrow(() -> new AccessDeniedException("Нужен активный персонаж"));
         ChatUser target = chatUserRepository.findById(targetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Персонаж не найден"));
-        if (!Objects.equals(viewer.getDistrictId(), target.getDistrictId())) {
-            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+        if (!Objects.equals(viewer.getCityId(), target.getCityId())) {
+            throw new AccessDeniedException("Доступ к данным другого города запрещён");
         }
         return new PublicCharacterProfile(target.getId(), target.getCharacterName(), target.getAvatarUrl(),
                 personLevelService.getLevelNumber(target));
@@ -77,25 +77,25 @@ public class ChatUserService {
         return personLevelService.nextLevelXpThreshold(chatUser);
     }
 
-    // получить персонажа пользователя в конкретном районе
-    public ChatUser getChatUserByUserIdAndDistrictId(Long userId, Long districtId) {
-        return chatUserRepository.findByUserIdAndDistrictId(userId, districtId)
+    // получить персонажа пользователя в конкретном городе
+    public ChatUser getChatUserByUserIdAndCityId(Long userId, Long cityId) {
+        return chatUserRepository.findByUserIdAndCityId(userId, cityId)
                 .orElseThrow(() -> new RuntimeException(
-                        "Персонаж для userId=" + userId + " в районе " + districtId + " не найден"));
+                        "Персонаж для userId=" + userId + " в городе " + cityId + " не найден"));
     }
 
-    // получить персонажа пользователя в районе (Optional)
-    public Optional<ChatUser> findChatUserByUserIdAndDistrictId(Long userId, Long districtId) {
-        return chatUserRepository.findByUserIdAndDistrictId(userId, districtId);
+    // получить персонажа пользователя в городе (Optional)
+    public Optional<ChatUser> findChatUserByUserIdAndCityId(Long userId, Long cityId) {
+        return chatUserRepository.findByUserIdAndCityId(userId, cityId);
     }
 
-    public ChatUser getChatUserByUserNameAndDistrict(String userName, Long districtId) {
+    public ChatUser getChatUserByUserNameAndCity(String userName, Long cityId) {
         Long userId = userRepository.findByUsername(userName)
                 .map(User::getId)
                 .orElseThrow(() -> new AccessDeniedException("Пользователь не найден"));
-        return chatUserRepository.findByUserIdAndDistrictId(userId, districtId)
+        return chatUserRepository.findByUserIdAndCityId(userId, cityId)
                 .orElseThrow(() -> new AccessDeniedException(
-                        "У пользователя нет персонажа в этом районе"));
+                        "У пользователя нет персонажа в этом городе"));
     }
 
     /**
@@ -106,7 +106,7 @@ public class ChatUserService {
      * берут его из {@code Principal}; без такой проверки любой залогиненный игрок
      * мог читать/менять состояние чужого персонажа (IDOR). Разрешён id любого
      * персонажа этого аккаунта (персонажей может быть несколько — по одному на
-     * район). Для совместимости разрешён и {@code User.id}, только если он не
+     * город). Для совместимости разрешён и {@code User.id}, только если он не
      * совпадает с id чужого персонажа.</p>
      *
      * @throws AccessDeniedException если аккаунт не найден, id не указан
@@ -160,17 +160,17 @@ public class ChatUserService {
         throw new AccessDeniedException("Доступ к чужому аккаунту запрещён");
     }
 
-    /** Все персонажи района (для админской таблицы). */
-    public List<ChatUser> listByDistrict(Long districtId) {
-        return chatUserRepository.findByDistrictId(districtId);
+    /** Все персонажи города (для админской таблицы). */
+    public List<ChatUser> listByCity(Long cityId) {
+        return chatUserRepository.findByCityId(cityId);
     }
 
-    public Optional<ChatUser> findMayorByDistrictId(Long districtId) {
-        return chatUserRepository.findFirstByDistrictIdAndCivicRole(districtId, CivicRole.MAYOR);
+    public Optional<ChatUser> findMayorByCityId(Long cityId) {
+        return chatUserRepository.findFirstByCityIdAndCivicRole(cityId, CivicRole.MAYOR);
     }
 
     /** Сменить роль персонажа (админская панель). Свою роль можно менять,
-     *  но нельзя снять последнего администратора района. */
+     *  но нельзя снять последнего администратора города. */
     @Transactional
     public ChatUser updateRole(Long characterId, ChatRole role) {
         return updateCharacterSettings(characterId,
@@ -178,9 +178,9 @@ public class ChatUserService {
     }
 
     /**
-     * Обновить поля персонажа из админской таблицы «Персонажи района».
+     * Обновить поля персонажа из админской таблицы «Персонажи города».
      * null в запросе означает «не менять».
-     * Роль меняется с защитой: нельзя снять последнего администратора района.
+     * Роль меняется с защитой: нельзя снять последнего администратора города.
      */
     @Transactional
     public ChatUser updateCharacterSettings(Long characterId, CharacterUpdateRequest request) {
@@ -189,19 +189,19 @@ public class ChatUserService {
         boolean civicRoleChanging = request.civicRole() != null
                 && request.civicRole() != character.getCivicRole();
         if (civicRoleChanging) {
-            districtRepository.findByIdForUpdate(character.getDistrictId())
+            cityRepository.findByIdForUpdate(character.getCityId())
                     .orElseThrow(() -> new IllegalArgumentException(
-                            "Район не найден: " + character.getDistrictId()));
+                            "Город не найден: " + character.getCityId()));
         }
 
         if (request.role() != null) {
             boolean downgrade = character.getRole() == ChatRole.ADMIN && request.role() != ChatRole.ADMIN;
             if (downgrade) {
-                long otherAdmins = chatUserRepository.findByDistrictId(character.getDistrictId()).stream()
+                long otherAdmins = chatUserRepository.findByCityId(character.getCityId()).stream()
                         .filter(u -> u.getRole() == ChatRole.ADMIN && !u.getId().equals(characterId))
                         .count();
                 if (otherAdmins == 0) {
-                    throw new IllegalStateException("Нельзя снять последнего администратора района");
+                    throw new IllegalStateException("Нельзя снять последнего администратора города");
                 }
             }
             character.setRole(request.role());
@@ -212,16 +212,16 @@ public class ChatUserService {
         if (request.civicRole() != null && request.civicRole() != character.getCivicRole()) {
             CivicRole previousCivicRole = character.getCivicRole();
             if (request.civicRole() == CivicRole.MAYOR
-                    && chatUserRepository.existsByDistrictIdAndCivicRoleAndIdNot(
-                    character.getDistrictId(), CivicRole.MAYOR, characterId)) {
-                throw new IllegalStateException("В районе уже есть мэр");
+                    && chatUserRepository.existsByCityIdAndCivicRoleAndIdNot(
+                    character.getCityId(), CivicRole.MAYOR, characterId)) {
+                throw new IllegalStateException("В городе уже есть мэр");
             }
             character.setCivicRole(request.civicRole());
             if (previousCivicRole == CivicRole.MAYOR) {
-                systemLocationOwnershipService.clearMayorOwnership(character.getDistrictId(), characterId);
+                systemLocationOwnershipService.clearMayorOwnership(character.getCityId(), characterId);
             }
             if (request.civicRole() == CivicRole.MAYOR) {
-                systemLocationOwnershipService.assignMayorOwnership(character.getDistrictId(), character);
+                systemLocationOwnershipService.assignMayorOwnership(character.getCityId(), character);
             }
         }
         if (request.coinBalance() != null) {
@@ -294,24 +294,24 @@ public class ChatUserService {
         return username != null && username.equalsIgnoreCase("joks");
     }
 
-    // создать персонажа для уже существующего User в указанном районе
+    // создать персонажа для уже существующего User в указанном городе
     @Transactional
     public ChatUser createChatUser(Long userId, CreateChatUserRequest request) {
         // проверяем что User существует
         userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("Пользователь не найден: " + userId));
 
-        // проверяем что у этого User ещё нет персонажа в данном районе
-        if (chatUserRepository.existsByUserIdAndDistrictId(userId, request.getDistrictId())) {
+        // проверяем что у этого User ещё нет персонажа в данном городе
+        if (chatUserRepository.existsByUserIdAndCityId(userId, request.getCityId())) {
             throw new RuntimeException(
-                    "У пользователя уже есть персонаж в районе " + request.getDistrictId());
+                    "У пользователя уже есть персонаж в городе " + request.getCityId());
         }
 
-        // проверяем уникальность имени персонажа в рамках района
-        if (chatUserRepository.existsByCharacterNameAndDistrictId(
-                request.getCharacterName(), request.getDistrictId())) {
+        // проверяем уникальность имени персонажа в рамках города
+        if (chatUserRepository.existsByCharacterNameAndCityId(
+                request.getCharacterName(), request.getCityId())) {
             throw new RuntimeException(
-                    "Имя персонажа уже занято в районе " + request.getDistrictId());
+                    "Имя персонажа уже занято в городе " + request.getCityId());
         }
 
         // получаем username из User
@@ -323,7 +323,7 @@ public class ChatUserService {
         chatUser.setUserId(userId);                 // связываем с User по userId
         chatUser.setUsername(username);             // дублируем для WS-уведомлений
         chatUser.setCharacterName(request.getCharacterName());
-        chatUser.setDistrictId(request.getDistrictId());
+        chatUser.setCityId(request.getCityId());
         chatUser.setGender(request.getGender());
         chatUser.setWeight(request.getWeight());
         chatUser.setHeight(request.getHeight());
@@ -344,8 +344,8 @@ public class ChatUserService {
     }
 
     // топ персонажей по рейтингу
-    public List<CharacterRankingEntry> getTopChatUsers(Long districtId) {
-        return chatUserRepository.findByDistrictIdOrderByRatingDesc(districtId).stream()
+    public List<CharacterRankingEntry> getTopChatUsers(Long cityId) {
+        return chatUserRepository.findByCityIdOrderByRatingDesc(cityId).stream()
                 .map(user -> new CharacterRankingEntry(user.getId(), user.getCharacterName(), user.getAvatarUrl(), user.getRating()))
                 .toList();
     }
@@ -356,11 +356,11 @@ public class ChatUserService {
     }
 
     /**
-     * Сколько персонажей района виделись после указанного момента
+     * Сколько персонажей города виделись после указанного момента
      * (используется для расчёта кворума выборов).
      */
-    public long countSeenInDistrictAfter(Long districtId, LocalDateTime since) {
-        return chatUserRepository.countByDistrictIdAndLastSeenAfter(districtId, since);
+    public long countSeenInCityAfter(Long cityId, LocalDateTime since) {
+        return chatUserRepository.countByCityIdAndLastSeenAfter(cityId, since);
     }
 
 }

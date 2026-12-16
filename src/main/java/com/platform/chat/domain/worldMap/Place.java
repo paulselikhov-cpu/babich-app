@@ -1,6 +1,6 @@
 package com.platform.chat.domain.worldMap;
 
-import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.city.entity.City;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -10,8 +10,8 @@ import lombok.NoArgsConstructor;
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "world_places", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"district_id", "layout_key"}),
-        @UniqueConstraint(columnNames = {"district_id", "id"})
+        @UniqueConstraint(columnNames = {"city_id", "layout_key"}),
+        @UniqueConstraint(columnNames = {"city_id", "id"})
 })
 public class Place {
     @Id
@@ -19,14 +19,14 @@ public class Place {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "district_id", nullable = false)
-    private District district;
+    @JoinColumn(name = "city_id", nullable = false)
+    private City city;
 
     @Column(name = "layout_key", nullable = false, length = 64)
     private String layoutKey;
 
-    public Place(District district, String layoutKey) {
-        this.district = district;
+    public Place(City city, String layoutKey) {
+        this.city = city;
         this.layoutKey = layoutKey;
     }
 }

@@ -15,16 +15,16 @@ import java.util.List;
 
 /**
  * Персонаж чата — независимая сущность, не наследующая User.
- * Один User может иметь несколько ChatUser (по одному на район).
+ * Один User может иметь несколько ChatUser (по одному на город).
  * Связь с User — через поле userId.
  */
 @Data
 @Entity
 @Table(name = "chat_users", uniqueConstraints = {
-    @UniqueConstraint(columnNames = {"character_name", "district_id"},
-        name = "uq_chat_user_character_name_district"),
-    @UniqueConstraint(columnNames = {"user_id", "district_id"},
-        name = "uq_chat_user_user_district")
+    @UniqueConstraint(columnNames = {"character_name", "city_id"},
+        name = "uq_chat_user_character_name_city"),
+    @UniqueConstraint(columnNames = {"user_id", "city_id"},
+        name = "uq_chat_user_user_city")
 })
 public class ChatUser {
     @Id
@@ -39,7 +39,7 @@ public class ChatUser {
 
     /**
      * Имя персонажа в игре — отличается от username.
-     * Уникально в рамках района (в разных районах могут быть одинаковые имена).
+     * Уникально в рамках города (в разных городах могут быть одинаковые имена).
      */
     @Column(name = "character_name", nullable = false)
     private String characterName;
@@ -55,11 +55,11 @@ public class ChatUser {
     private String passportId;
 
     /**
-     * Район к которому привязан персонаж.
-     * Один User = максимум один персонаж в одном районе.
+     * Город к которому привязан персонаж.
+     * Один User = максимум один персонаж в одном городе.
      */
-    @Column(name = "district_id", nullable = false)
-    private Long districtId;
+    @Column(name = "city_id", nullable = false)
+    private Long cityId;
 
     /**
      * Глобальная роль персонажа на локации.

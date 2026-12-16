@@ -1,7 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
                 "auth::JwtService",
-                "chat.domain.district",
+                "chat.domain.city",
                 "chat.domain.chatUser",
                 "chat.domain.location"
         },

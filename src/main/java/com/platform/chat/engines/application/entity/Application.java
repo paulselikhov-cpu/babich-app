@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
         name = "applications",
-        indexes = @Index(name = "idx_applications_district_created_at", columnList = "district_id, created_at")
+        indexes = @Index(name = "idx_applications_city_created_at", columnList = "city_id, created_at")
 )
 public class Application {
 
@@ -30,14 +30,14 @@ public class Application {
     /**
      * Внутренний id персонажа (ChatUser.id), за которого подана заявка.
      * Отличается от {@code userId} (внешний User.id): у пользователя может быть
-     * несколько персонажей (по одному на район), и обработка/уведомление
+     * несколько персонажей (по одному на город), и обработка/уведомление
      * адресуются именно тому персонажу, чья заявка подана.
      */
     @Column(name = "character_id")
     private Long characterId;
 
-    @Column(name = "district_id")
-    private Long districtId;
+    @Column(name = "city_id")
+    private Long cityId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 40)
@@ -70,8 +70,8 @@ public class Application {
     @Column(name = "processed_by_character_id")
     private Long processedByCharacterId;
 
-    @Column(name = "processed_by_district_id")
-    private Long processedByDistrictId;
+    @Column(name = "processed_by_city_id")
+    private Long processedByCityId;
 
     @Column(name = "processed_by_mayor", nullable = false)
     private boolean processedByMayor;

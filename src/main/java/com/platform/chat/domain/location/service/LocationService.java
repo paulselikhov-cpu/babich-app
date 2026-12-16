@@ -1,15 +1,15 @@
 package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.district.entity.District;
+import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.dto.LocationResponse;
-import com.platform.chat.domain.location.dto.DistrictLocationAdminResponse;
+import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.service.DistrictMapChanges;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.service.CityMapChanges;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationTemplate;
 import com.platform.chat.domain.location.entity.LocationUser;
@@ -67,7 +67,7 @@ public class LocationService {
     private final RoomRepository roomRepository;
     private final RoomContentCleaner roomContentCleaner;
     private final ChatUserRepository chatUserRepository;
-    private final DistrictRepository districtRepository;
+    private final CityRepository cityRepository;
     private final LocationPaymentPort locationPaymentPort;
     private final WalletRepository walletRepository;
     private final PlaceRepository placeRepository;
@@ -76,7 +76,7 @@ public class LocationService {
     private final BuildingService buildingService;
     private final UnitRepository unitRepository;
     private final ApplicationEventPublisher events;
-    private final DistrictMapChanges mapChanges;
+    private final CityMapChanges mapChanges;
 
     /**
      * Получить все публичные пользовательские локации.
@@ -85,45 +85,45 @@ public class LocationService {
     @Transactional(readOnly = true)
     public List<LocationResponse> getPublicLocations(Long characterId) {
         ChatUser character = requireCharacter(characterId);
-        return locationRepository.findByDistrictIdAndIsPublicTrue(character.getDistrictId()).stream()
+        return locationRepository.findByCityIdAndIsPublicTrue(character.getCityId()).stream()
                 .filter(location -> location.getType() != LocationType.SYSTEM)
                 .map(location -> resolveForView(location, characterId))
                 .toList();
     }
 
-    /** Все системные и пользовательские локации района для администрирования. */
+    /** Все системные и пользовательские локации города для администрирования. */
     @Transactional(readOnly = true)
-    public List<DistrictLocationAdminResponse> getDistrictLocations(Long districtId) {
-        return locationRepository.findByDistrictIdOrderByIdAsc(districtId).stream()
-                .map(DistrictLocationAdminResponse::from)
+    public List<CityLocationAdminResponse> getCityLocations(Long cityId) {
+        return locationRepository.findByCityIdOrderByIdAsc(cityId).stream()
+                .map(CityLocationAdminResponse::from)
                 .toList();
     }
 
-    /** Обновить XP локации, убедившись, что она принадлежит указанному району. */
+    /** Обновить XP локации, убедившись, что она принадлежит указанному городу. */
     @Transactional
-    public DistrictLocationAdminResponse updateDistrictLocationXp(
-            Long districtId,
+    public CityLocationAdminResponse updateCityLocationXp(
+            Long cityId,
             Long locationId,
             Long xpLocation) {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
-        if (!Objects.equals(location.getDistrict().getId(), districtId)) {
+        if (!Objects.equals(location.getCity().getId(), cityId)) {
             throw new LocationNotFoundException(locationId);
         }
 
         location.setXpLocation(xpLocation);
-        return DistrictLocationAdminResponse.from(locationRepository.save(location));
+        return CityLocationAdminResponse.from(locationRepository.save(location));
     }
 
-    /** Изменить баланс кошелька локации района под блокировкой кошелька. */
+    /** Изменить баланс кошелька локации города под блокировкой кошелька. */
     @Transactional
-    public DistrictLocationAdminResponse updateDistrictLocationWalletBalance(
-            Long districtId,
+    public CityLocationAdminResponse updateCityLocationWalletBalance(
+            Long cityId,
             Long locationId,
             Long walletBalance) {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
-        if (!Objects.equals(location.getDistrict().getId(), districtId)) {
+        if (!Objects.equals(location.getCity().getId(), cityId)) {
             throw new LocationNotFoundException(locationId);
         }
 
@@ -132,13 +132,13 @@ public class LocationService {
                         "Кошелёк локации не найден: " + locationId));
         location.setWallet(wallet);
         wallet.setBalance(walletBalance);
-        return DistrictLocationAdminResponse.from(location);
+        return CityLocationAdminResponse.from(location);
     }
 
     /**
      * Получить локации пользователя с его ролью в каждой.
      * Системные локации не используют membership для назначения прав.
-     * Сами публичные системные локации фронт берёт из /api/districts (не зависят от членства).
+     * Сами публичные системные локации фронт берёт из /api/cities (не зависят от членства).
      */
     @Transactional(readOnly = true)
     public List<LocationResponse> getMyLocations(Long characterId) {
@@ -148,7 +148,7 @@ public class LocationService {
 
         return memberships.stream()
                 .filter(member -> Objects.equals(
-                        member.getLocation().getDistrict().getId(), character.getDistrictId()))
+                        member.getLocation().getCity().getId(), character.getCityId()))
                 .filter(member -> member.getLocation().getType() != LocationType.SYSTEM
                         || member.getLocation().isOpen())
                 .map(member -> LocationResponse.from(
@@ -163,7 +163,7 @@ public class LocationService {
      * Используется глубоким переходом по маршруту /chat/location/{id}.
      *
      * Правила доступа:
-     * - открытая системная локация — доступ всем жителям района;
+     * - открытая системная локация — доступ всем жителям города;
      * - публичная локация (isPublic) — доступ всегда;
      * - приватная локация (не public) — только для участника (LocationUser),
      *   иначе AccessDeniedException → 403;
@@ -174,17 +174,17 @@ public class LocationService {
      * @throws AccessDeniedException     если приватная и персонаж не member → 403
      */
     /**
-     * Получить локацию по коду ВНУТРИ РАЙОНА ПЕРСОНАЖА.
+     * Получить локацию по коду ВНУТРИ Города ПЕРСОНАЖА.
      *
      * <p>Основная точка входа для фронта: маршрут {@code /chat/location/:code/...}
      * адресует локацию кодом, а не числовым id.</p>
      *
-     * <p>Район берётся у персонажа, а не из запроса: код уникален только внутри
-     * района (район = «сервер»), поэтому подставив чужой район в параметр,
+     * <p>Город берётся у персонажа, а не из запроса: код уникален только внутри
+     * города (город = «сервер»), поэтому подставив чужой город в параметр,
      * нельзя было бы адресовать чужую локацию. Здесь это сделано структурно —
-     * в URL района нет вообще.</p>
+     * в URL города нет вообще.</p>
      *
-     * @throws LocationNotFoundException если в районе нет локации с таким кодом или она закрыта → 404
+     * @throws LocationNotFoundException если в городе нет локации с таким кодом или она закрыта → 404
      * @throws AccessDeniedException     если приватная и персонаж не участник → 403
      */
     @Transactional(readOnly = true)
@@ -193,7 +193,7 @@ public class LocationService {
                 .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + characterId));
 
         Location location = locationRepository
-                .findByDistrictIdAndCode(character.getDistrictId(), code)
+                .findByCityIdAndCode(character.getCityId(), code)
                 .orElseThrow(() -> new LocationNotFoundException(code));
 
         requireOpenSystemLocation(location);
@@ -204,7 +204,7 @@ public class LocationService {
     public LocationResponse getLocationForView(Long locationId, Long characterId) {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
-        assertSameDistrict(location, requireCharacter(characterId));
+        assertSameCity(location, requireCharacter(characterId));
         requireOpenSystemLocation(location);
         return resolveForView(location, characterId);
     }
@@ -214,7 +214,7 @@ public class LocationService {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
         ChatUser character = requireCharacter(characterId);
-        assertSameDistrict(location, character);
+        assertSameCity(location, character);
         requireOpenSystemLocation(location);
         if (requiresMembership(location)
                 && locationUserRepository.findByLocationIdAndCharacterId(locationId, characterId).isEmpty()) {
@@ -226,8 +226,8 @@ public class LocationService {
         return location.getType() != LocationType.SYSTEM && Boolean.FALSE.equals(location.getIsPublic());
     }
 
-    public boolean hasAccess(Location location, Long characterId, Long districtId) {
-        return districtId.equals(location.getDistrict().getId())
+    public boolean hasAccess(Location location, Long characterId, Long cityId) {
+        return cityId.equals(location.getCity().getId())
                 && (location.getType() != LocationType.SYSTEM || location.isOpen())
                 && (!requiresMembership(location)
                     || locationUserRepository.findByLocationIdAndCharacterId(location.getId(), characterId).isPresent());
@@ -251,16 +251,16 @@ public class LocationService {
     }
 
     @Transactional(readOnly = true)
-    public Long getLocationDistrictId(Long locationId) {
+    public Long getLocationCityId(Long locationId) {
         return locationRepository.findById(locationId)
-                .map(location -> location.getDistrict().getId())
+                .map(location -> location.getCity().getId())
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
     }
 
     @Transactional(readOnly = true)
-    public Long getRoomDistrictId(Long roomId) {
+    public Long getRoomCityId(Long roomId) {
         return roomRepository.findById(roomId)
-                .map(room -> room.getLocation().getDistrict().getId())
+                .map(room -> room.getLocation().getCity().getId())
                 .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
     }
 
@@ -281,7 +281,7 @@ public class LocationService {
         ChatUser character = requireCharacter(characterId);
         var candidates = locationRepository.findAllById(locationIds).stream()
                 .filter(location -> Objects.equals(
-                        location.getDistrict().getId(), character.getDistrictId()))
+                        location.getCity().getId(), character.getCityId()))
                 .filter(location -> location.getType() != LocationType.SYSTEM || location.isOpen())
                 .toList();
         var privateIds = candidates.stream().filter(this::requiresMembership).map(Location::getId).toList();
@@ -306,12 +306,12 @@ public class LocationService {
     }
 
     /**
-     * Проверка доступа и сбор DTO. Системная локация доступна всем жителям района,
+     * Проверка доступа и сбор DTO. Системная локация доступна всем жителям города,
      * публичная — всем, приватная — только участникам.
      */
     private LocationResponse resolveForView(Location location, Long characterId) {
         ChatUser character = requireCharacter(characterId);
-        assertSameDistrict(location, character);
+        assertSameCity(location, character);
 
         // системная локация — доступ всем жителям без членства
         if (location.getType() == LocationType.SYSTEM) {
@@ -341,9 +341,9 @@ public class LocationService {
                 .orElseThrow(() -> new AccessDeniedException("Персонаж не найден"));
     }
 
-    private void assertSameDistrict(Location location, ChatUser character) {
-        if (!Objects.equals(location.getDistrict().getId(), character.getDistrictId())) {
-            throw new AccessDeniedException("Доступ к данным другого района запрещён");
+    private void assertSameCity(Location location, ChatUser character) {
+        if (!Objects.equals(location.getCity().getId(), character.getCityId())) {
+            throw new AccessDeniedException("Доступ к данным другого города запрещён");
         }
     }
 
@@ -386,10 +386,10 @@ public class LocationService {
     @Transactional
     public Location createDevelopmentHome(Long templateId, Long characterId, String code, String description) {
         ChatUser character = requireCharacter(characterId);
-        Place place = placeRepository.findByDistrictIdAndLayoutKey(character.getDistrictId(), mapLayout.layout().homeKey())
+        Place place = placeRepository.findByCityIdAndLayoutKey(character.getCityId(), mapLayout.layout().homeKey())
                 .orElseThrow(() -> new IllegalStateException("Development home plot is missing"));
-        place = placeRepository.lockInDistrict(place.getId(), character.getDistrictId()).orElseThrow();
-        var existing = locationRepository.findByDistrictIdAndCode(character.getDistrictId(), code);
+        place = placeRepository.lockInCity(place.getId(), character.getCityId()).orElseThrow();
+        var existing = locationRepository.findByCityIdAndCode(character.getCityId(), code);
         if (existing.isPresent()) return existing.get();
         if (buildingRepository.findByPlaceId(place.getId()).isPresent()) {
             var unit = unitRepository.findByPlaceIdAndEntranceNumberAndNumber(place.getId(), 1, 1)
@@ -411,8 +411,8 @@ public class LocationService {
     public void createDevelopmentNeighbor(Long templateId, Long characterId) {
         ChatUser character = requireCharacter(characterId);
         String code = "AURORA_NEIGHBOR";
-        if (locationRepository.existsByDistrictIdAndCode(character.getDistrictId(), code)) return;
-        Place place = placeRepository.findByDistrictIdAndLayoutKey(character.getDistrictId(), mapLayout.layout().homeKey())
+        if (locationRepository.existsByCityIdAndCode(character.getCityId(), code)) return;
+        Place place = placeRepository.findByCityIdAndLayoutKey(character.getCityId(), mapLayout.layout().homeKey())
                 .orElseThrow(() -> new IllegalStateException("Development house plot is missing"));
         var unit = unitRepository.findByPlaceIdAndEntranceNumberAndNumber(place.getId(), 2, 2)
                 .orElseThrow(() -> new IllegalStateException("Development neighbor unit is missing"));
@@ -448,15 +448,15 @@ public class LocationService {
             }
         }
 
-        // шаг 4: получаем дефолтный район (персонаж всегда живёт в каком-то районе)
-        District district = districtRepository.findById(character.getDistrictId())
+        // шаг 4: получаем дефолтный город (персонаж всегда живёт в каком-то городе)
+        City city = cityRepository.findById(character.getCityId())
                 .orElseThrow(() -> new RuntimeException(
-                        "Район персонажа не найден: " + character.getDistrictId()
+                        "Город персонажа не найден: " + character.getCityId()
                 ));
-        Place place = placeRepository.lockInDistrict(placeId, district.getId())
+        Place place = placeRepository.lockInCity(placeId, city.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
         var plot = mapLayout.plot(place.getLayoutKey());
-        if (plot == null || plot.systemCode() != null || mapLayout.minimumLevel(plot) > district.getDistrictLevel() || (reservedUnit == null
+        if (plot == null || plot.systemCode() != null || mapLayout.minimumLevel(plot) > city.getCityLevel() || (reservedUnit == null
                 && (plot.building() != null || buildingRepository.findByPlaceId(placeId).isPresent()
                         || locationRepository.existsByPlaceId(placeId)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Участок недоступен");
@@ -469,9 +469,9 @@ public class LocationService {
                     "Код «" + normalizedCode + "» зарезервирован за системной локацией"
             );
         }
-        if (locationRepository.existsByDistrictIdAndCode(district.getId(), normalizedCode)) {
+        if (locationRepository.existsByCityIdAndCode(city.getId(), normalizedCode)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Код «" + normalizedCode + "» уже занят в этом районе"
+                    "Код «" + normalizedCode + "» уже занят в этом городе"
             );
         }
 
@@ -479,7 +479,7 @@ public class LocationService {
         Location location = new Location();
         location.setTemplate(template);
         location.setOwner(character);
-        location.setDistrict(district);
+        location.setCity(city);
         location.setPlace(place);
         location.setUnit(reservedUnit == null ? buildingService.createDirect(place, characterId) : reservedUnit);
         location.setCode(normalizedCode);
@@ -537,7 +537,7 @@ public class LocationService {
         ChatUser character = lockCharacterForJoin(characterId);
         Location location = locationRepository.findByInviteCode(inviteCode)
                 .orElseThrow(LocationNotFoundException::new);
-        assertSameDistrict(location, character);
+        assertSameCity(location, character);
         requireOpenSystemLocation(location);
         return findOrCreateMembership(location, character);
     }
@@ -547,7 +547,7 @@ public class LocationService {
         ChatUser character = lockCharacterForJoin(characterId);
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
-        assertSameDistrict(location, character);
+        assertSameCity(location, character);
         if (location.getType() == LocationType.SYSTEM || !Boolean.TRUE.equals(location.getIsPublic())) {
             throw new AccessDeniedException("Вступление без приглашения доступно только в публичную пользовательскую локацию");
         }
@@ -593,7 +593,7 @@ public class LocationService {
                         "Локация не найдена: " + locationId
                 ));
         ChatUser character = requireCharacter(characterId);
-        assertSameDistrict(location, character);
+        assertSameCity(location, character);
         requireOpenSystemLocation(location);
 
         // проверяем что это владелец
@@ -654,8 +654,8 @@ public class LocationService {
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
         ChatUser owner = requireCharacter(ownerId);
         ChatUser target = requireCharacter(targetCharacterId);
-        assertSameDistrict(location, owner);
-        assertSameDistrict(location, target);
+        assertSameCity(location, owner);
+        assertSameCity(location, target);
 
         // проверяем что это владелец
         LocationUser ownerMember = locationUserRepository
@@ -739,7 +739,7 @@ public class LocationService {
         locationUserRepository.delete(member);
         if (requiresMembership(member.getLocation())) {
             events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, characterId));
-            mapChanges.changed(member.getLocation().getDistrict().getId());
+            mapChanges.changed(member.getLocation().getCity().getId());
         }
     }
 
@@ -759,7 +759,7 @@ public class LocationService {
         }
 
         var location = member.getLocation();
-        placeRepository.lockInDistrict(location.getPlace().getId(), location.getDistrict().getId())
+        placeRepository.lockInCity(location.getPlace().getId(), location.getCity().getId())
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
         if (!locationRepository.existsById(locationId)) throw new LocationNotFoundException(locationId);
 
@@ -791,7 +791,7 @@ public class LocationService {
         Building building = unit == null ? null : unit.getEntrance().getBuilding();
         locationRepository.deleteById(locationId);
         events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, null));
-        mapChanges.changed(member.getLocation().getDistrict().getId());
+        mapChanges.changed(member.getLocation().getCity().getId());
         if (building != null && building.getMode() == Building.Mode.DIRECT) {
             locationRepository.flush();
             buildingRepository.delete(building);

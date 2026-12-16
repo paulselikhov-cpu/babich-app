@@ -4,18 +4,18 @@ import java.time.Instant;
 import java.util.List;
 
 public record MayorEngineOverview(
-        Long districtId,
-        String districtName,
-        int districtLevel,
+        Long cityId,
+        String cityName,
+        int cityLevel,
         long mapVersion,
-        long districtXp,
+        long cityXp,
         Integer nextLevelNumber,
         Long nextLevelXpThreshold,
         Long nextLevelUpgradeCost,
         long mayorOfficeBalance,
         boolean levelUpRequirementsMet,
         boolean canLevelUp,
-        int districtXpProgressPercent,
+        int cityXpProgressPercent,
         double mayorActivityPercent,
         Instant mayorActivityUpdatedAt,
         Instant mayorActivityExpiresAt,

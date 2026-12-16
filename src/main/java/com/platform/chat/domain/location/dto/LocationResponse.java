@@ -19,7 +19,7 @@ public class LocationResponse {
     private Long id;
     /**
      * Код локации — то, чем локация адресуется в URL и в запросах
-     * ({@code /chat/location/:code/...}). Уникален в пределах района.
+     * ({@code /chat/location/:code/...}). Уникален в пределах города.
      */
     private String code;
     private String name;

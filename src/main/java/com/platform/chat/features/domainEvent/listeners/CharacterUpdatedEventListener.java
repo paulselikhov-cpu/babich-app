@@ -29,7 +29,7 @@ public class CharacterUpdatedEventListener {
         chatUserRepository.findById(event.getCharacterId())
                 .ifPresent(character -> messagingTemplate.convertAndSendToUser(
                         character.getUsername(),
-                        "/queue/character-updated",
+                        "/exchange/amq.direct/character-updated",
                         new CharacterUpdatedResponse(character.getId())
                 ));
     }

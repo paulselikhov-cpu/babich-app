@@ -7,7 +7,7 @@ package com.platform.chat.engines.domainEvent.enums;
  */
 public enum ScopeType {
     CHARACTER,
-    DISTRICT,
+    CITY,
     PARLIAMENT,
     GANG
 }

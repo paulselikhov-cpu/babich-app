@@ -90,7 +90,7 @@ class RewardServiceAuditIntegrationTest {
     @BeforeEach
     void setUp() {
         // id владельца персонажа (User.id) — произвольный, связь с users не
-        // смоделирована FK, но уникальность (user_id, district_id) в БД есть:
+        // смоделирована FK, но уникальность (user_id, city_id) в БД есть:
         // генерим уникальные значения на каждый прогон, т.к. тест не
         // транзакционный и данные коммитятся в dev-БД.
         long unique = System.nanoTime();
@@ -101,7 +101,7 @@ class RewardServiceAuditIntegrationTest {
         user.setUserId(userId);
         user.setCharacterName(uniqueName);
         user.setUsername(uniqueName);
-        user.setDistrictId(1L);
+        user.setCityId(1L);
         user.setWallet(Wallet.userWallet(START_BALANCE));
         user.setXpUser(START_XP);
         ChatUser saved = chatUserRepository.save(user);

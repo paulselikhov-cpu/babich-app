@@ -2,8 +2,8 @@ package com.platform.chat.engines.chatRoom;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.repository.DistrictRepository;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -64,7 +64,7 @@ class ChatRoomIntegrationTest {
     private ChatUserRepository chatUserRepository;
 
     @Autowired
-    private DistrictRepository districtRepository;
+    private CityRepository cityRepository;
 
     @Autowired
     private LocationRepository locationRepository;
@@ -105,20 +105,20 @@ class ChatRoomIntegrationTest {
         long unique = System.nanoTime();
         String name = "ChatRoomTest_" + unique;
 
-        District district = districtRepository.findAll().stream().findFirst().orElseGet(() -> {
-            District created = new District();
+        City city = cityRepository.findAll().stream().findFirst().orElseGet(() -> {
+            City created = new City();
             created.setName(name);
             created.setCode(String.valueOf(unique % 100_000_000L));
-            return districtRepository.save(created);
+            return cityRepository.save(created);
         });
 
-        author = createCharacter(name + "_author", 10_000L, district);
-        reader = createCharacter(name + "_reader", 20_000L, district);
+        author = createCharacter(name + "_author", 10_000L, city);
+        reader = createCharacter(name + "_reader", 20_000L, city);
 
         Location created = new Location();
         created.setName(name);
-        created.setDistrict(district);
-        created.setPlace(placeRepository.save(new Place(district, "test/chat/" + unique)));
+        created.setCity(city);
+        created.setPlace(placeRepository.save(new Place(city, "test/chat/" + unique)));
         created.setCode("ROOM_" + (unique % 1_000_000));
         created.setType(LocationType.DEFAULT);
         created.setIsPublic(false);
@@ -161,12 +161,12 @@ class ChatRoomIntegrationTest {
         assertThat(deleted.message().getContent()).isNull();
     }
 
-    private ChatUser createCharacter(String username, Long userIdBase, District district) {
+    private ChatUser createCharacter(String username, Long userIdBase, City city) {
         ChatUser user = new ChatUser();
         user.setUserId(userIdBase + System.nanoTime() % 1_000_000L);
         user.setCharacterName(username);
         user.setUsername(username);
-        user.setDistrictId(district.getId());
+        user.setCityId(city.getId());
         user.setWallet(Wallet.userWallet(1000L));
         user.setXpUser(0L);
         return chatUserRepository.save(user);

@@ -183,7 +183,7 @@ class TravelService implements LocationVisitPolicy {
         if (position == null || position.getLocationId() == null) return null;
         var character = position.getCharacter();
         var location = locations.findById(position.getLocationId()).orElse(null);
-        if (location == null || !permissions.hasAccess(location, characterId, character.getDistrictId())) return null;
+        if (location == null || !permissions.hasAccess(location, characterId, character.getCityId())) return null;
         return new VisitSnapshot(position.getLocationId(), position.getRoomId(), position.getVersion());
     }
 
@@ -234,7 +234,7 @@ class TravelService implements LocationVisitPolicy {
 
     private void enterCorridor(CharacterPosition position, Long entranceId) {
         var character = position.getCharacter();
-        var entrance = entrances.findByIdAndPlaceDistrictId(entranceId, character.getDistrictId())
+        var entrance = entrances.findByIdAndPlaceCityId(entranceId, character.getCityId())
                 .filter(candidate -> candidate.getBuilding().getMode() == Building.Mode.DIRECTORY)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Подъезд не найден"));
         if (position.getEntranceId() != null || position.getLocationId() != null
@@ -248,7 +248,7 @@ class TravelService implements LocationVisitPolicy {
     private void enterLocation(CharacterPosition position, Long locationId) {
         var character = position.getCharacter();
         var location = locations.findById(locationId)
-                .filter(candidate -> permissions.hasAccess(candidate, character.getId(), character.getDistrictId()))
+                .filter(candidate -> permissions.hasAccess(candidate, character.getId(), character.getCityId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Локация недоступна"));
         var unit = location.getUnit();
         Long requiredEntrance = unit != null && unit.getEntrance().getBuilding().getMode() == Building.Mode.DIRECTORY
@@ -265,12 +265,12 @@ class TravelService implements LocationVisitPolicy {
         var player = characters.findByIdForUpdate(characterId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Персонаж не найден"));
         return positions.findById(characterId).orElseGet(() -> {
-            Long districtId = player.getDistrictId();
-            var home = places.findByDistrictIdAndLayoutKey(districtId, catalog.layout().homeKey())
+            Long cityId = player.getCityId();
+            var home = places.findByCityIdAndLayoutKey(cityId, catalog.layout().homeKey())
                     .filter(place -> buildings.findByPlaceId(place.getId())
                             .filter(building -> characterId.equals(building.getOwnerId())).isPresent());
             Place start = home.orElseGet(() ->
-                    places.findByDistrictIdAndLayoutKey(districtId, catalog.layout().squareKey()).orElseThrow());
+                    places.findByCityIdAndLayoutKey(cityId, catalog.layout().squareKey()).orElseThrow());
             return positions.save(new CharacterPosition(player, start));
         });
     }
@@ -285,7 +285,7 @@ class TravelService implements LocationVisitPolicy {
     }
 
     private Place target(CharacterPosition position, long targetId) {
-        return places.findByIdAndDistrictId(targetId, position.getCharacter().getDistrictId())
+        return places.findByIdAndCityId(targetId, position.getCharacter().getCityId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
     }
 
@@ -297,14 +297,14 @@ class TravelService implements LocationVisitPolicy {
         var from = catalog.plot(position.getPlace().getLayoutKey());
         var to = catalog.plot(target.getLayoutKey());
         requireOpenZone(target);
-        var path = roads.path(from.entranceNodeId(), to.entranceNodeId(), target.getDistrict().getDistrictLevel());
+        var path = roads.path(from.entranceNodeId(), to.entranceNodeId(), target.getCity().getCityLevel());
         if (path.size() < 2) throw new ResponseStatusException(HttpStatus.CONFLICT, "Путь недоступен");
         long duration = Math.max(450, Math.round(path.getLast().distance() * 17));
         return new Preview(position.getPlace().getId(), target.getId(), version, duration, path);
     }
 
     private void requireOpenZone(Place place) {
-        if (catalog.minimumLevel(catalog.plot(place.getLayoutKey())) > place.getDistrict().getDistrictLevel()) {
+        if (catalog.minimumLevel(catalog.plot(place.getLayoutKey())) > place.getCity().getCityLevel()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
     }
@@ -323,7 +323,7 @@ class TravelService implements LocationVisitPolicy {
         if (position.getLocationId() == null) return null;
         var character = position.getCharacter();
         var location = locations.findById(position.getLocationId())
-                .filter(candidate -> permissions.hasAccess(candidate, character.getId(), character.getDistrictId()))
+                .filter(candidate -> permissions.hasAccess(candidate, character.getId(), character.getCityId()))
                 .orElse(null);
         if (location == null) {
             position.exit();

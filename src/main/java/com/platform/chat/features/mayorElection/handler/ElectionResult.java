@@ -4,9 +4,9 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.district.entity.District;
-import com.platform.chat.domain.district.repository.DistrictRepository;
-import com.platform.chat.domain.district.service.DistrictMayorActivityPolicy;
+import com.platform.chat.domain.city.entity.City;
+import com.platform.chat.domain.city.repository.CityRepository;
+import com.platform.chat.domain.city.service.CityMayorActivityPolicy;
 
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.entity.PollCandidate;
@@ -18,7 +18,7 @@ import com.platform.chat.engines.poll.repository.PollCandidateRepository;
 import com.platform.chat.engines.poll.repository.PollRepository;
 import com.platform.chat.engines.poll.repository.PollVoteRepository;
 import com.platform.chat.engines.poll.service.PollResultDispatcher;
-import com.platform.chat.engines.scheduledCheck.DistrictCheckType;
+import com.platform.chat.engines.scheduledCheck.CityCheckType;
 import com.platform.chat.engines.scheduledCheck.service.ScheduledCheckService;
 
 import lombok.RequiredArgsConstructor;
@@ -51,7 +51,7 @@ public class ElectionResult implements PollResultHandler {
     private final PollVoteRepository pollVoteRepository;
     private final ChatUserRepository chatUserRepository;
     private final SystemLocationOwnershipService systemLocationOwnershipService;
-    private final DistrictRepository districtRepository;
+    private final CityRepository cityRepository;
     private final ScheduledCheckService scheduledCheckService;
 
     @Override
@@ -84,13 +84,13 @@ public class ElectionResult implements PollResultHandler {
             Long scopeId = poll.getScopeId();
 
             ChatUser newMayor = chatUserRepository.findById(winner.getCharacterId()).orElse(null);
-            if (newMayor != null && "DISTRICT".equals(scopeType)
-                    && scopeId.equals(newMayor.getDistrictId())) {
-                District district = districtRepository.findByIdForUpdate(scopeId).orElse(null);
-                if (district == null) {
-                    throw new IllegalStateException("Район не найден для выборов: " + scopeId);
+            if (newMayor != null && "CITY".equals(scopeType)
+                    && scopeId.equals(newMayor.getCityId())) {
+                City city = cityRepository.findByIdForUpdate(scopeId).orElse(null);
+                if (city == null) {
+                    throw new IllegalStateException("Город не найден для выборов: " + scopeId);
                 }
-                chatUserRepository.findByDistrictIdAndCivicRole(scopeId, CivicRole.MAYOR)
+                chatUserRepository.findByCityIdAndCivicRole(scopeId, CivicRole.MAYOR)
                         .forEach(mayor -> {
                             systemLocationOwnershipService.clearMayorOwnership(scopeId, mayor.getId());
                             mayor.setCivicRole(CivicRole.CITIZEN);
@@ -98,17 +98,17 @@ public class ElectionResult implements PollResultHandler {
                 newMayor.setCivicRole(CivicRole.MAYOR);
                 systemLocationOwnershipService.assignMayorOwnership(scopeId, newMayor);
                 Instant now = Instant.now();
-                district.setMayorActivityPercent(DistrictMayorActivityPolicy.MAX_ACTIVITY_PERCENT);
-                district.setMayorActivityUpdatedAt(now);
-                districtRepository.save(district);
+                city.setMayorActivityPercent(CityMayorActivityPolicy.MAX_ACTIVITY_PERCENT);
+                city.setMayorActivityUpdatedAt(now);
+                cityRepository.save(city);
                 scheduledCheckService.cancelPending(
-                        DistrictCheckType.MAYOR_ACTIVITY_EXPIRED, District.class.getSimpleName(), scopeId);
+                        CityCheckType.MAYOR_ACTIVITY_EXPIRED, City.class.getSimpleName(), scopeId);
                 scheduledCheckService.schedule(
-                        DistrictCheckType.MAYOR_ACTIVITY_EXPIRED,
-                        District.class.getSimpleName(),
+                        CityCheckType.MAYOR_ACTIVITY_EXPIRED,
+                        City.class.getSimpleName(),
                         scopeId,
-                        DistrictMayorActivityPolicy.expiresAt(
-                                district.getMayorActivityPercent(), district.getMayorActivityUpdatedAt())
+                        CityMayorActivityPolicy.expiresAt(
+                                city.getMayorActivityPercent(), city.getMayorActivityUpdatedAt())
                 );
             }
         }

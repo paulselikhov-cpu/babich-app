@@ -3,9 +3,9 @@ package com.platform.chat.features.mayorEngine.controller;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
-import com.platform.chat.features.districtNews.dto.DistrictNewsItem;
+import com.platform.chat.features.cityNews.dto.CityNewsItem;
 import com.platform.chat.features.mayorEngine.dto.MayorEngineOverview;
-import com.platform.chat.features.mayorEngine.dto.PublishDistrictNewsRequest;
+import com.platform.chat.features.mayorEngine.dto.PublishCityNewsRequest;
 import com.platform.chat.features.mayorEngine.service.MayorEngineService;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.security.Principal;
 
 @RestController
-@RequestMapping("/api/districts/{districtId}/mayor-engine")
+@RequestMapping("/api/cities/{cityId}/mayor-engine")
 @RequiredArgsConstructor
 public class MayorEngineController {
 
@@ -28,51 +28,51 @@ public class MayorEngineController {
     private final ChatUserService chatUserService;
 
     @GetMapping
-    public MayorEngineOverview getOverview(@PathVariable Long districtId, Principal principal) {
-        requireMayor(districtId, principal);
-        return mayorEngineService.getOverview(districtId);
+    public MayorEngineOverview getOverview(@PathVariable Long cityId, Principal principal) {
+        requireMayor(cityId, principal);
+        return mayorEngineService.getOverview(cityId);
     }
 
     @PostMapping("/level-up/{targetLevel}")
     public MayorEngineOverview levelUp(
-            @PathVariable Long districtId,
+            @PathVariable Long cityId,
             @PathVariable Integer targetLevel,
             Principal principal
     ) {
-        requireMayor(districtId, principal);
-        return mayorEngineService.levelUp(districtId, targetLevel);
+        requireMayor(cityId, principal);
+        return mayorEngineService.levelUp(cityId, targetLevel);
     }
 
     @PostMapping("/daily-actions/collect-taxes")
-    public MayorEngineOverview collectTaxes(@PathVariable Long districtId, Principal principal) {
-        ChatUser mayor = requireMayor(districtId, principal);
-        return mayorEngineService.collectTaxes(districtId, mayor.getId());
+    public MayorEngineOverview collectTaxes(@PathVariable Long cityId, Principal principal) {
+        ChatUser mayor = requireMayor(cityId, principal);
+        return mayorEngineService.collectTaxes(cityId, mayor.getId());
     }
 
     @PostMapping("/daily-actions/distribute-bread")
-    public MayorEngineOverview distributeBread(@PathVariable Long districtId, Principal principal) {
-        ChatUser mayor = requireMayor(districtId, principal);
-        return mayorEngineService.distributeBread(districtId, mayor.getId());
+    public MayorEngineOverview distributeBread(@PathVariable Long cityId, Principal principal) {
+        ChatUser mayor = requireMayor(cityId, principal);
+        return mayorEngineService.distributeBread(cityId, mayor.getId());
     }
 
     @PostMapping("/daily-actions/publish-news")
-    public DistrictNewsItem publishNews(
-            @PathVariable Long districtId,
-            @Valid @RequestBody PublishDistrictNewsRequest request,
+    public CityNewsItem publishNews(
+            @PathVariable Long cityId,
+            @Valid @RequestBody PublishCityNewsRequest request,
             Principal principal
     ) {
-        ChatUser mayor = requireMayor(districtId, principal);
-        return mayorEngineService.publishNews(districtId, mayor.getId(), request.content());
+        ChatUser mayor = requireMayor(cityId, principal);
+        return mayorEngineService.publishNews(cityId, mayor.getId(), request.content());
     }
 
-    private ChatUser requireMayor(Long districtId, Principal principal) {
+    private ChatUser requireMayor(Long cityId, Principal principal) {
         if (principal == null) {
-            throw new AccessDeniedException("Связь с системой доступна только мэру своего района");
+            throw new AccessDeniedException("Связь с системой доступна только мэру своего города");
         }
-        ChatUser actor = chatUserService.getChatUserByUserNameAndDistrict(
-                principal.getName(), districtId);
+        ChatUser actor = chatUserService.getChatUserByUserNameAndCity(
+                principal.getName(), cityId);
         if (actor.getCivicRole() != CivicRole.MAYOR) {
-            throw new AccessDeniedException("Связь с системой доступна только мэру своего района");
+            throw new AccessDeniedException("Связь с системой доступна только мэру своего города");
         }
         return actor;
     }

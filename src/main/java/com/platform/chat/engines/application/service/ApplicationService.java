@@ -48,7 +48,7 @@ public class ApplicationService {
 
     @Transactional
     public Application rejectApplication(Long applicationId, String reason,
-                                          Long resolverCharacterId, Long resolverDistrictId,
+                                          Long resolverCharacterId, Long resolverCityId,
                                           boolean mayorAction) {
         Application application = requirePending(applicationId);
 
@@ -56,7 +56,7 @@ public class ApplicationService {
         application.setResultMessage(reason);
         application.setProcessedAt(LocalDateTime.now());
         application.setProcessedByCharacterId(resolverCharacterId);
-        application.setProcessedByDistrictId(resolverDistrictId);
+        application.setProcessedByCityId(resolverCityId);
         application.setProcessedByMayor(mayorAction);
         Application rejected = applicationRepository.save(application);
 
@@ -78,14 +78,14 @@ public class ApplicationService {
     public Application createPendingApplication(
             Long userId,
             Long characterId,
-            Long districtId,
+            Long cityId,
             ApplicationType type,
             String payload
     ) {
         Application application = new Application();
         application.setUserId(userId);
         application.setCharacterId(characterId);
-        application.setDistrictId(districtId);
+        application.setCityId(cityId);
         application.setType(type);
         application.setPayload(payload);
         // status остаётся PENDING (значение по умолчанию в entity).
@@ -106,7 +106,7 @@ public class ApplicationService {
 
     @Transactional
     public Application approveApplication(Long applicationId,
-                                          Long resolverCharacterId, Long resolverDistrictId,
+                                          Long resolverCharacterId, Long resolverCityId,
                                           boolean mayorAction) {
         Application application = requirePending(applicationId);
 
@@ -114,7 +114,7 @@ public class ApplicationService {
                 .resolve(application);
         applyDecision(application, decision);
         application.setProcessedByCharacterId(resolverCharacterId);
-        application.setProcessedByDistrictId(resolverDistrictId);
+        application.setProcessedByCityId(resolverCityId);
         application.setProcessedByMayor(mayorAction);
 
         Application resolved = applicationRepository.save(application);
