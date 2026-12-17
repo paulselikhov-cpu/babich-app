@@ -11,7 +11,6 @@ import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.room.entity.Room;
-import com.platform.chat.domain.room.service.RoomService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -38,7 +37,6 @@ public class LocationController {
 
     private final LocationService locationService;
     private final LocationVisitPolicy visits;
-    private final RoomService roomService;
     private final ChatUserService chatUserService;
 
     /**
@@ -191,8 +189,7 @@ public class LocationController {
             Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         visits.requireLocation(characterId, locationId);
-        locationService.assertLocationAccessible(locationId, characterId);
-        return roomService.getRoomsByLocation(locationId);
+        return locationService.visibleRooms(locationId, characterId);
     }
 
     /**
@@ -268,5 +265,16 @@ public class LocationController {
 
     private boolean isNotAdmin(Principal principal) {
         return principal == null || !chatUserService.isAdmin(principal.getName());
+    }
+
+    record StaffChange(@jakarta.validation.constraints.NotBlank String name, @jakarta.validation.constraints.NotNull Boolean employed) {}
+
+    @PutMapping("/{locationId}/employee")
+    public ResponseEntity<Void> setEmployee(@PathVariable Long locationId, @RequestParam Long characterId,
+            @Valid @RequestBody StaffChange change, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        locationService.setEmployee(locationId, characterId, change.name(), change.employed());
+        return ResponseEntity.noContent().build();
     }
 }

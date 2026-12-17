@@ -1,6 +1,7 @@
 package com.platform.chat.engines.chatRoom.service;
 
 import com.platform.chat.domain.location.entity.LocationUser;
+import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.entity.RoomReadStatus;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
@@ -28,6 +29,7 @@ public class UnreadService {
     private final RoomReadStatusRepository readStatusRepository;
     private final MessageRepository messageRepository;
     private final RoomRepository roomRepository;
+    private final LocationService locations;
     private final LocationUserRepository locationUserRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final OnlineSessionRepository onlineSessionRepository;
@@ -46,7 +48,7 @@ public class UnreadService {
     }
 
     public LocationUnreadSummary getLocationUnreadSummary(Long characterId, Long locationId) {
-        List<Room> rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
+        List<Room> rooms = locations.visibleRooms(locationId, characterId);
         Map<Long, Long> perRoom = new LinkedHashMap<>();
         long total = 0;
         for (Room room : rooms) {
@@ -87,6 +89,10 @@ public class UnreadService {
         for (LocationUser member : members) {
             Long characterId = member.getCharacter().getId();
             if (characterId.equals(authorCharacterId)) continue;
+            if (room.getLocation().getType() == com.platform.chat.domain.location.enums.LocationType.SYSTEM
+                    && !Integer.valueOf(0).equals(room.getOrderIndex()) && !Boolean.TRUE.equals(member.getIsRegistered())) {
+                continue;
+            }
 
             // если участник прямо сейчас находится в этой же комнате — он и так видит
             // сообщение вживую через свою открытую ChatArea, бейдж ему прибавлять не нужно

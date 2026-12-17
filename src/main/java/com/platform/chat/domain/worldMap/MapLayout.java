@@ -14,7 +14,11 @@ public record MapLayout(
     public record Plot(
             String key, String zone, String address, String building, Point center,
             List<Point> outline, String entranceNodeId, String systemCode
-    ) {}
+    ) {
+        public boolean reservedForSystem() {
+            return systemCode != null || "ring-0".equals(zone);
+        }
+    }
     public record Node(String id, double x, double y) {}
     public record RoadLine(int minimumLevel, List<String> nodes) {}
     public record Edge(String from, String to, double length, int minimumLevel) {}

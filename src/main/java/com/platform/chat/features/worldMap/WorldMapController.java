@@ -226,7 +226,7 @@ public class WorldMapController {
             return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, CHOOSE_ENTRANCE, null,
                     "tower", availableEntrances, minimumLevel, characterId.equals(building.getOwnerId()));
         }
-        if (plot.systemCode() != null && (location == null || !location.isOpen())) {
+        if (plot.reservedForSystem() && (location == null || !location.isOpen())) {
             return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), CLOSED_SERVICE, NONE, null, plot.building(), List.of(), minimumLevel, false);
         }
         if (location == null) {
@@ -234,7 +234,7 @@ public class WorldMapController {
                     ? new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), VACANT, CREATE, null, null, List.of(), minimumLevel, false)
                     : new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, NONE, null, plot.building(), List.of(), minimumLevel, false);
         }
-        String artwork = plot.building();
+        String artwork = SystemLocationCode.GENERAL_MARKET.equals(plot.systemCode()) ? "market" : plot.building();
         if (artwork == null && location.getType() != SYSTEM) {
             artwork = "PRIVATE_HOUSE".equals(location.getTemplate().getCode()) ? "cottage" : "block";
         }

@@ -54,6 +54,19 @@ class MapPurchaseServiceTest {
 
     @InjectMocks private MapPurchaseService service;
 
+    @org.junit.jupiter.api.Test
+    void emptyInnerRingPlotIsReserved() {
+        var actor = new ChatUser();
+        actor.setCityId(2L);
+        actor.setWallet(Wallet.userWallet(1000L));
+        when(characters.findById(7L)).thenReturn(Optional.of(actor));
+        when(places.findByIdAndCityId(9L, 2L)).thenReturn(Optional.of(place));
+        when(place.getLayoutKey()).thenReturn("lot");
+        when(layout.plot("lot")).thenReturn(new MapLayout.Plot("lot", "ring-0", "R1-02", null, null, List.of(), "node", null));
+        assertThat(service.offers(7L, 9L, null).offers()).isEmpty();
+        verifyNoInteractions(templates, buildings, payment);
+    }
+
     @ParameterizedTest
     @CsvSource({"PUBLIC-5,Недостаточно монет", "BUSINESS-5,Предложение изменилось"})
     void refusesInvalidPurchaseWithoutCreatingOrCharging(String offerId, String reason) {

@@ -25,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
+import java.util.List;
+import com.platform.chat.domain.room.entity.Room;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -61,6 +63,59 @@ class LocationServiceCityIsolationTest {
 
     @InjectMocks
     private LocationService locationService;
+
+    @Test
+    void systemRoomsArePrivateExceptForTheMainRoom() {
+        ChatUser actor = characterInCity(10L, 1L);
+        Location shop = locationInCity(20L, 1L, true);
+        shop.setType(LocationType.SYSTEM);
+        shop.setCode("GENERAL_MARKET");
+        shop.setOpen(true);
+        Room sales = new Room();
+        sales.setLocation(shop);
+        sales.setId(29L);
+        Room staff = new Room();
+        staff.setLocation(shop);
+        staff.setOrderIndex(1);
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(actor));
+        when(locationRepository.findById(20L)).thenReturn(Optional.of(shop));
+        when(roomRepository.findFirstByLocationIdAndOrderIndexAndIsCustomFalseOrderByIdAsc(20L, 0)).thenReturn(Optional.of(sales));
+        when(roomRepository.findById(29L)).thenReturn(Optional.of(sales));
+        locationService.assertRoomAccessible(29L, 10L);
+        when(roomRepository.findById(30L)).thenReturn(Optional.of(staff));
+        when(roomRepository.findByLocationIdOrderByOrderIndex(20L)).thenReturn(List.of(sales, staff));
+        assertThat(locationService.visibleRooms(20L, 10L)).containsExactly(sales);
+        assertThatThrownBy(() -> locationService.assertRoomAccessible(30L, 10L))
+                .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> locationService.assertRoomBelongsToLocation(30L, 20L, 10L))
+                .isInstanceOf(AccessDeniedException.class);
+        LocationUser employee = new LocationUser();
+        employee.setIsRegistered(true);
+        when(locationUserRepository.findByLocationIdAndCharacterId(20L, 10L)).thenReturn(Optional.of(employee));
+        assertThat(locationService.visibleRooms(20L, 10L)).containsExactly(sales, staff);
+        shop.setOwner(actor);
+        locationService.assertRoomAccessible(30L, 10L);
+    }
+
+    @Test
+    void onlyOwnerRegistersASameCityEmployee() {
+        ChatUser owner = characterInCity(10L, 1L);
+        ChatUser employee = characterInCity(11L, 1L);
+        Location shop = locationInCity(20L, 1L, true);
+        shop.setType(LocationType.SYSTEM);
+        shop.setOwner(owner);
+        shop.setOpen(true);
+        when(locationRepository.findById(20L)).thenReturn(Optional.of(shop));
+        when(chatUserRepository.findById(11L)).thenReturn(Optional.of(employee));
+        assertThatThrownBy(() -> locationService.setEmployee(20L, 11L, "Ира", true))
+                .isInstanceOf(AccessDeniedException.class);
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(owner));
+        when(chatUserRepository.findByCityIdAndCharacterName(1L, "Ира")).thenReturn(Optional.of(employee));
+        LocationUser registration = new LocationUser();
+        when(locationUserRepository.save(any(LocationUser.class))).thenReturn(registration);
+        locationService.setEmployee(20L, 10L, " Ира ", true);
+        assertThat(registration.getIsRegistered()).isTrue();
+    }
 
     @Test
     void deniesLocationFromAnotherCityBeforeCheckingMembership() {

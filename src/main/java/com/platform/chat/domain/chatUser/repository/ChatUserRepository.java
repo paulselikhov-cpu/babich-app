@@ -18,6 +18,9 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
     // найти по имени персонажа (глобально — для админ-панели)
     Optional<ChatUser> findByCharacterName(String characterName);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<ChatUser> findByCityIdAndCharacterName(Long cityId, String characterName);
+
     // проверить уникальность имени персонажа глобально (для админ-панели)
     boolean existsByCharacterName(String characterName);
 

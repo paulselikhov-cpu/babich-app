@@ -15,6 +15,8 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     // используется при открытии локации — показываем список комнат
     List<Room> findByLocationIdOrderByOrderIndex(Long locationId);
 
+    java.util.Optional<Room> findFirstByLocationIdAndOrderIndexAndIsCustomFalseOrderByIdAsc(Long locationId, Integer orderIndex);
+
     // только кастомные комнаты локации (добавленные владельцем)
     List<Room> findByLocationIdAndIsCustomTrue(Long locationId);
 

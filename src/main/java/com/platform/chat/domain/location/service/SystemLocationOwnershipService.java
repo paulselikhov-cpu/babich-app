@@ -6,6 +6,8 @@ import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +19,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class SystemLocationOwnershipService {
 
+    private final ApplicationEventPublisher events;
     private final CityRepository cityRepository;
     private final LocationRepository locationRepository;
 
@@ -54,7 +57,10 @@ public class SystemLocationOwnershipService {
         locations.stream()
                 .filter(location -> location.getOwner() != null
                         && Objects.equals(location.getOwner().getId(), mayorId))
-                .forEach(location -> location.setOwner(null));
+                .forEach(location -> {
+                    location.setOwner(null);
+                    events.publishEvent(new LocationVisitPolicy.AccessRevoked(location.getId(), mayorId));
+                });
         locationRepository.saveAll(locations);
     }
 }

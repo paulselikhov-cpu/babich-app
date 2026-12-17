@@ -171,7 +171,7 @@ WITH new_wallet AS (
     RETURNING id
 )
 INSERT INTO locations (city_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, p.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь бомжи могут переночевать в комнате "Тёплые трубы".', FALSE, TRUE, NOW(), 0, NOW()
+SELECT d.id, p.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь проходят выборы мэра.', FALSE, TRUE, NOW(), 0, NOW()
 FROM cities d
 JOIN world_places p ON p.city_id = d.id AND p.layout_key = 'aurora/center/square'
 CROSS JOIN new_wallet w
@@ -261,7 +261,7 @@ WITH new_wallet AS (
     RETURNING id
 )
 INSERT INTO locations (city_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, xp_location, created_at)
-SELECT d.id, p.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин города', FALSE, FALSE, NULL, 0, NOW()
+SELECT d.id, p.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин города', FALSE, TRUE, NOW(), 0, NOW()
 FROM cities d
 JOIN world_places p ON p.city_id = d.id AND p.layout_key = 'aurora/ring/0/4'
 CROSS JOIN new_wallet w
@@ -287,6 +287,11 @@ WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.city_id = d.id AND l.code = 'REAL_ESTATE_MARKET');
 
 -- ===================================
+UPDATE locations l SET is_open = TRUE, opened_at = COALESCE(opened_at, NOW()),
+    owner_id = COALESCE(owner_id, (SELECT MIN(u.id) FROM chat_users u
+        WHERE u.city_id = l.city_id AND u.civic_role = 'MAYOR'))
+WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET' AND (NOT is_open OR owner_id IS NULL);
+
 -- Прямые входы для системных зданий
 -- ===================================
 INSERT INTO world_buildings (place_id, mode, floors)
@@ -337,10 +342,11 @@ FROM locations l WHERE l.code = 'CITY_HALL'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Кабинет мэра');
 
 -- Площадь Ленина: 2 комнаты
+UPDATE rooms SET name = 'Площадь Ленина' WHERE code = 'LENIN_SQUARE_MAIN' AND name = 'Площадь';
 INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Площадь', 'Открытое пространство для собраний', true, false, 0, 'LENIN_SQUARE_MAIN'
+SELECT l.id, 'Площадь Ленина', 'Открытое пространство для собраний', true, false, 0, 'LENIN_SQUARE_MAIN'
 FROM locations l WHERE l.code = 'LENIN_SQUARE'
-                   AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Площадь');
+                   AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.code = 'LENIN_SQUARE_MAIN');
 INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
 SELECT l.id, 'Тёплые трубы', 'Место для ночлега бомжей', true, false, 1, 'LENIN_SQUARE_HOMELESS'
 FROM locations l WHERE l.code = 'LENIN_SQUARE'

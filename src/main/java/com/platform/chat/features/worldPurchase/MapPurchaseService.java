@@ -134,7 +134,7 @@ class MapPurchaseService {
 
     private List<Offer> availableOffers(Place place, Unit unit) {
         var plot = layout.plot(place.getLayoutKey());
-        if (plot.systemCode() != null || layout.minimumLevel(plot) > place.getCity().getCityLevel()) return List.of();
+        if (plot.reservedForSystem() || layout.minimumLevel(plot) > place.getCity().getCityLevel()) return List.of();
         if (unit == null) {
             if (plot.building() != null || buildings.findByPlaceId(place.getId()).isPresent()
                     || locations.existsByPlaceId(place.getId())) return List.of();

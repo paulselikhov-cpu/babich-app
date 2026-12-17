@@ -16,6 +16,8 @@ import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.features.systemLocation.dto.CitySystemLocationOverview;
 import com.platform.chat.features.systemLocation.dto.CitySystemLocationStatus;
 import com.platform.chat.features.systemLocation.dto.SystemLocationDirectorCandidate;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CitySystemLocationService {
 
+    private final ApplicationEventPublisher events;
     private final CityRepository cityRepository;
     private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
     private final CitySettingsService settingsService;
@@ -115,6 +118,9 @@ public class CitySystemLocationService {
         }
 
         ChatUser director = requireCityCharacter(cityId, directorId);
+        if (location.getOwner() != null && !Objects.equals(location.getOwner().getId(), directorId)) {
+            events.publishEvent(new LocationVisitPolicy.AccessRevoked(location.getId(), location.getOwner().getId()));
+        }
         location.setOwner(director);
         locationRepository.save(location);
         return getOverview(cityId, actorId);

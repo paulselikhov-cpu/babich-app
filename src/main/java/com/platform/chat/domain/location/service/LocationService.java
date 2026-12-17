@@ -1,6 +1,7 @@
 package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
@@ -137,7 +138,7 @@ public class LocationService {
 
     /**
      * Получить локации пользователя с его ролью в каждой.
-     * Системные локации не используют membership для назначения прав.
+     * В системных локациях регистрация обозначает сотрудника.
      * Сами публичные системные локации фронт берёт из /api/cities (не зависят от членства).
      */
     @Transactional(readOnly = true)
@@ -151,10 +152,9 @@ public class LocationService {
                         member.getLocation().getCity().getId(), character.getCityId()))
                 .filter(member -> member.getLocation().getType() != LocationType.SYSTEM
                         || member.getLocation().isOpen())
-                .map(member -> LocationResponse.from(
-                        member.getLocation(),
-                        member.getLocation().getType() == LocationType.SYSTEM ? null : member.getRole()
-                ))
+                .map(member -> member.getLocation().getType() == LocationType.SYSTEM
+                        ? resolveForView(member.getLocation(), characterId)
+                        : LocationResponse.from(member.getLocation(), member.getRole()))
                 .collect(java.util.stream.Collectors.toList());
     }
 
@@ -211,6 +211,10 @@ public class LocationService {
 
     @Transactional(readOnly = true)
     public void assertLocationAccessible(Long locationId, Long characterId) {
+        accessibleLocation(locationId, characterId);
+    }
+
+    private Location accessibleLocation(Long locationId, Long characterId) {
         Location location = locationRepository.findById(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
         ChatUser character = requireCharacter(characterId);
@@ -220,6 +224,7 @@ public class LocationService {
                 && locationUserRepository.findByLocationIdAndCharacterId(locationId, characterId).isEmpty()) {
             throw new AccessDeniedException("Доступ к приватной локации запрещён");
         }
+        return location;
     }
 
     public boolean requiresMembership(Location location) {
@@ -237,7 +242,7 @@ public class LocationService {
     public void assertRoomAccessible(Long roomId, Long characterId) {
         Room room = roomRepository.findById(roomId)
                 .orElseThrow(() -> new IllegalArgumentException("Комната не найдена: " + roomId));
-        assertLocationAccessible(room.getLocation().getId(), characterId);
+        assertRoomAccess(room, characterId);
     }
 
     @Transactional(readOnly = true)
@@ -247,7 +252,69 @@ public class LocationService {
         if (!Objects.equals(room.getLocation().getId(), locationId)) {
             throw new AccessDeniedException("Комната не принадлежит указанной локации");
         }
-        assertLocationAccessible(locationId, characterId);
+        assertRoomAccess(room, characterId);
+    }
+
+    private void assertRoomAccess(Room room, Long characterId) {
+        Location location = room.getLocation();
+        assertLocationAccessible(location.getId(), characterId);
+        if (location.getType() == LocationType.SYSTEM && !isMainRoom(room)
+                && systemRole(location, requireCharacter(characterId)) == null) {
+            throw new AccessDeniedException("Комната доступна только сотрудникам локации");
+        }
+    }
+
+    private boolean isMainRoom(Room room) {
+        return Integer.valueOf(0).equals(room.getOrderIndex()) && Boolean.FALSE.equals(room.getIsCustom())
+                && mainRoom(room.getLocation().getId()).map(main -> main.getId().equals(room.getId())).orElse(false);
+    }
+
+    private Optional<Room> mainRoom(Long locationId) {
+        return roomRepository.findFirstByLocationIdAndOrderIndexAndIsCustomFalseOrderByIdAsc(locationId, 0);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Room> visibleRooms(Long locationId, Long characterId) {
+        Location location = accessibleLocation(locationId, characterId);
+        if (location.getType() == LocationType.SYSTEM && systemRole(location, requireCharacter(characterId)) == null) {
+            return mainRoom(locationId).stream().toList();
+        }
+        return roomRepository.findByLocationIdOrderByOrderIndex(locationId);
+    }
+
+    @Transactional
+    public void setEmployee(Long locationId, Long actorId, String name, boolean employed) {
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        ChatUser actor = requireCharacter(actorId);
+        assertSameCity(location, actor);
+        requireOpenSystemLocation(location);
+        if (location.getType() != LocationType.SYSTEM || systemRole(location, actor) != LocationUserRole.OWNER) {
+            throw new AccessDeniedException("Сотрудников назначает владелец системной локации");
+        }
+        ChatUser target = chatUserRepository.findByCityIdAndCharacterName(actor.getCityId(), name.strip())
+                .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден в городе"));
+        if (actorId.equals(target.getId())) throw new IllegalArgumentException("Уже владелец локации");
+        if (employed) {
+            findOrCreateMembership(location, target).setIsRegistered(true);
+        } else {
+            locationUserRepository.findByLocationIdAndCharacterId(locationId, target.getId())
+                    .filter(member -> Boolean.TRUE.equals(member.getIsRegistered()))
+                    .ifPresent(member -> {
+                        locationUserRepository.delete(member);
+                        events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, target.getId()));
+                    });
+        }
+    }
+
+    private LocationUserRole systemRole(Location location, ChatUser actor) {
+        if ((location.getOwner() != null && actor.getId().equals(location.getOwner().getId()))
+                || (SystemLocationCode.CITY_HALL.equals(location.getCode()) && actor.getCivicRole() == CivicRole.MAYOR)) {
+            return LocationUserRole.OWNER;
+        }
+        return locationUserRepository.findByLocationIdAndCharacterId(location.getId(), actor.getId())
+                .filter(user -> Boolean.TRUE.equals(user.getIsRegistered()))
+                .map(user -> LocationUserRole.MEMBER).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -315,7 +382,8 @@ public class LocationService {
 
         // системная локация — доступ всем жителям без членства
         if (location.getType() == LocationType.SYSTEM) {
-            return LocationResponse.fromEntity(location);
+            var role = systemRole(location, character);
+            return role == null ? LocationResponse.fromEntity(location) : LocationResponse.from(location, role);
         }
 
         // публичная локация — доступ всем
@@ -456,7 +524,7 @@ public class LocationService {
         Place place = placeRepository.lockInCity(placeId, city.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
         var plot = mapLayout.plot(place.getLayoutKey());
-        if (plot == null || plot.systemCode() != null || mapLayout.minimumLevel(plot) > city.getCityLevel() || (reservedUnit == null
+        if (plot == null || plot.reservedForSystem() || mapLayout.minimumLevel(plot) > city.getCityLevel() || (reservedUnit == null
                 && (plot.building() != null || buildingRepository.findByPlaceId(placeId).isPresent()
                         || locationRepository.existsByPlaceId(placeId)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Участок недоступен");
@@ -737,7 +805,7 @@ public class LocationService {
         }
 
         locationUserRepository.delete(member);
-        if (requiresMembership(member.getLocation())) {
+        if (member.getLocation().getType() == LocationType.SYSTEM || requiresMembership(member.getLocation())) {
             events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, characterId));
             mapChanges.changed(member.getLocation().getCity().getId());
         }

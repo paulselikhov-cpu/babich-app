@@ -16,6 +16,7 @@ import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationTemplateRepository;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.enums.RoomCode;
 import com.platform.chat.domain.room.repository.RoomRepository;
@@ -67,6 +68,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private final LocationRepository locationRepository;
     private final LocationTemplateRepository locationTemplateRepository;
     private final LocationService locationService;
+    private final SystemLocationOwnershipService ownership;
     private final RoomRepository roomRepository;
     private final MessageRepository messageRepository;
     private final MessageService messageService;
@@ -122,7 +124,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         seedMayorScenario(city, joksCharacter, kisskaCharacter);
 
         seedMessages(city, joksCharacter, kisskaCharacter,
-                SystemLocationCode.CITY_HALL, RoomCode.DEFAULT, CITY_HALL_TEST_MESSAGES_PER_AUTHOR);
+                SystemLocationCode.CITY_HALL, RoomCode.CITY_HALL_RECEPTION, CITY_HALL_TEST_MESSAGES_PER_AUTHOR);
         seedMessages(city, joksCharacter, kisskaCharacter,
                 SystemLocationCode.LENIN_SQUARE, RoomCode.LENIN_SQUARE_MAIN,
                 LENIN_SQUARE_TEST_MESSAGES_PER_AUTHOR);
@@ -176,6 +178,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
                 || city.getCityLevel() != 1 || city.getCityXp() != 0) return;
 
         mayor.setCivicRole(CivicRole.MAYOR);
+        ownership.assignMayorOwnership(city.getId(), mayor);
         var office = locationRepository.findByCityIdAndCode(city.getId(), SystemLocationCode.CITY_HALL)
                 .orElseThrow();
         office.getWallet().setBalance(Math.max(5000, office.getWallet().getBalance()));
