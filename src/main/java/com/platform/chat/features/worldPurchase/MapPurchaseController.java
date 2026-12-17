@@ -21,7 +21,7 @@ public class MapPurchaseController {
     record Purchase(@Positive long placeId, @Positive Long unitId, @NotBlank @Size(max = 80) String offerId,
                     @NotBlank @Size(max = 30) String priceVersion, @NotNull UUID requestId,
                     @Size(max = 50) String code, @Size(max = 100) String name,
-                    @Size(max = 500) String description, Boolean isPublic) {}
+                    @Size(max = 500) String description, Boolean isPublic, java.util.Map<Long, String> roomCodes) {}
 
     record Listing(@NotNull Boolean listed) {}
 

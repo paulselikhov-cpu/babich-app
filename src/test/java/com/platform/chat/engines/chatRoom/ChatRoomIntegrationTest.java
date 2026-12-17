@@ -137,7 +137,6 @@ class ChatRoomIntegrationTest {
         membership.setLocation(location);
         membership.setCharacter(author);
         membership.setRole(LocationUserRole.OWNER);
-        membership.setIsRegistered(true);
         locationUserRepository.save(membership);
     }
 

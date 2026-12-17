@@ -248,10 +248,7 @@ public class ChatUserService {
 
     /** Является ли персонаж администратором или модератором (глобальная роль ChatUser.role). */
     public boolean isStaff(String username) {
-        return userRepository.findByUsername(username)
-                .map(user -> isPlatformStaff(username)
-                        || chatUserRepository.existsByUserIdAndCivicRole(user.getId(), CivicRole.MAYOR))
-                .orElse(false);
+        return isPlatformStaff(username);
     }
 
     public boolean isPlatformStaff(String username) {

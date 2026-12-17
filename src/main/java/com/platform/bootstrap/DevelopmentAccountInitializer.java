@@ -269,7 +269,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
                 .orElseThrow(() -> new IllegalStateException(
                         "Development chat location is missing: " + locationCode));
         Room room = roomRepository.findByLocationIdOrderByOrderIndex(location.getId()).stream()
-                .filter(candidate -> candidate.getCode() == roomCode)
+                .filter(candidate -> roomCode.name().equals(candidate.getCode()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException(
                         "Development chat room is missing: " + locationCode + "/" + roomCode));

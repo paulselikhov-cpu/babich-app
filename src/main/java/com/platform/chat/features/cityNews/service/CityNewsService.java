@@ -1,7 +1,7 @@
 package com.platform.chat.features.cityNews.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.features.cityNews.dto.CityNewsItem;
 import com.platform.chat.features.cityNews.entity.CityNews;
@@ -17,6 +17,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CityNewsService {
 
+    private final LocationRoles roles;
     private final CityNewsRepository cityNewsRepository;
     private final ChatUserRepository chatUserRepository;
 
@@ -27,10 +28,10 @@ public class CityNewsService {
             String content
     ) {
         ChatUser mayor = chatUserRepository.findById(authorCharacterId)
-                .orElseThrow(() -> new IllegalStateException("Персонаж-мэр не найден"));
-        if (mayor.getCivicRole() != CivicRole.MAYOR
+                .orElseThrow(() -> new IllegalStateException("Персонаж не найден"));
+        if (!roles.managesCity(mayor)
                 || !cityId.equals(mayor.getCityId())) {
-            throw new IllegalStateException("Публиковать новости может только мэр своего города");
+            throw new IllegalStateException("Публиковать новости может только директор мэрии своего города");
         }
 
         String normalizedContent = content == null ? "" : content.trim();

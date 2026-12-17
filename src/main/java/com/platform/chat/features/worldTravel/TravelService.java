@@ -8,7 +8,6 @@ import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.room.repository.RoomRepository;
 import com.platform.chat.domain.worldMap.Building;
 import com.platform.chat.domain.worldMap.BuildingRepository;
-import com.platform.chat.domain.worldMap.EntranceRepository;
 import com.platform.chat.domain.worldMap.MapLayoutCatalog;
 import com.platform.chat.domain.worldMap.Place;
 import com.platform.chat.domain.worldMap.PlaceRepository;
@@ -35,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 class TravelService implements LocationVisitPolicy {
     record Trip(long targetPlaceId, long startedAt, long arrivesAt, List<RoadRouter.RoutePoint> path) {}
     record VisitedLocation(long id, String code) {}
-    record Position(long placeId, long version, long serverTime, Trip trip, Long entranceId, VisitedLocation location, Long roomId) {}
+    record Position(long placeId, long version, long serverTime, Trip trip, VisitedLocation location, Long roomId) {}
     private record ActiveRoom(Long locationId, Long roomId, long visitVersion) {}
     record Preview(long fromPlaceId, long targetPlaceId, long version, long durationMs,
                    List<RoadRouter.RoutePoint> path) {}
@@ -47,7 +46,6 @@ class TravelService implements LocationVisitPolicy {
     private final BuildingRepository buildings;
     private final MapLayoutCatalog catalog;
     private final RoadRouter roads;
-    private final EntranceRepository entrances;
     private final LocationRepository locations;
     private final LocationService permissions;
     private final VisitCommandRepository visitCommands;
@@ -107,10 +105,9 @@ class TravelService implements LocationVisitPolicy {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Положение изменилось");
         }
         switch (kind) {
-            case ENTRANCE -> enterCorridor(position, targetId);
             case LOCATION -> enterLocation(position, targetId);
             case EXIT -> {
-                if (position.getEntranceId() != null || position.getLocationId() != null) position.exit();
+                if (position.getLocationId() != null) position.exit();
             }
         }
         visitCommands.save(new VisitCommand(characterId, requestId, version, kind, targetId));
@@ -191,14 +188,21 @@ class TravelService implements LocationVisitPolicy {
 
     @Override
     @Transactional
-    public void requirePurchasePosition(Long characterId, Long placeId, Long entranceId) {
+    public void requirePurchasePosition(Long characterId, Long placeId) {
         var position = load(characterId);
         finishArrival(position);
         requireOpenZone(position.getPlace());
         if (!placeId.equals(position.getPlace().getId()) || position.getLocationId() != null
-                || position.getJourney() != null || !Objects.equals(entranceId, position.getEntranceId())) {
+                || position.getJourney() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Подойдите к месту покупки");
         }
+    }
+
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void roomClosed(RoomClosed event) {
+        positions.guestsInRoom(event.locationId(), event.roomId()).forEach(id ->
+                events.publishEvent(new AccessRevoked(event.locationId(), id)));
     }
 
     @TransactionalEventListener
@@ -206,10 +210,10 @@ class TravelService implements LocationVisitPolicy {
     public void accessRevoked(AccessRevoked event) {
         var affected = event.characterId() == null
                 ? positions.findCharacterIdsVisiting(event.locationId()) : List.of(event.characterId());
-        activeRooms.replaceAll((id, room) -> event.locationId().equals(room.locationId())
-                && (event.characterId() == null || event.characterId().equals(id))
-                ? new ActiveRoom(null, null, room.visitVersion() + 1)
-                : room);
+        affected.forEach(id -> activeRooms.computeIfPresent(id, (key, room) ->
+                event.locationId().equals(room.locationId())
+                        ? new ActiveRoom(null, null, room.visitVersion() + 1)
+                        : room));
         positions.evacuate(event.locationId(), event.characterId());
         affected.forEach(id -> events.publishEvent(new WorldPositionChanged(id)));
     }
@@ -234,29 +238,14 @@ class TravelService implements LocationVisitPolicy {
         events.publishEvent(new VisitChanged(characterId));
     }
 
-    private void enterCorridor(CharacterPosition position, Long entranceId) {
-        var character = position.getCharacter();
-        var entrance = entrances.findByIdAndPlaceCityId(entranceId, character.getCityId())
-                .filter(candidate -> candidate.getBuilding().getMode() == Building.Mode.DIRECTORY)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Подъезд не найден"));
-        if (position.getEntranceId() != null || position.getLocationId() != null
-                || !entrance.getPlace().getId().equals(position.getPlace().getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Подойдите к подъезду");
-        }
-        requireOpenZone(entrance.getPlace());
-        position.enterCorridor(entranceId);
-    }
+
 
     private void enterLocation(CharacterPosition position, Long locationId) {
         var character = position.getCharacter();
         var location = locations.findById(locationId)
                 .filter(candidate -> permissions.hasAccess(candidate, character.getId(), character.getCityId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Локация недоступна"));
-        var unit = location.getUnit();
-        Long requiredEntrance = unit != null && unit.getEntrance().getBuilding().getMode() == Building.Mode.DIRECTORY
-                ? unit.getEntrance().getId() : null;
-        if (position.getLocationId() != null || !location.getPlace().getId().equals(position.getPlace().getId())
-                || !Objects.equals(requiredEntrance, position.getEntranceId())) {
+        if (position.getLocationId() != null || !location.getPlace().getId().equals(position.getPlace().getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Подойдите к входу");
         }
         requireOpenZone(location.getPlace());
@@ -292,8 +281,7 @@ class TravelService implements LocationVisitPolicy {
     }
 
     private Preview preview(CharacterPosition position, Place target, long version) {
-        if (position.getVersion() != version || position.getJourney() != null
-                || (position.getEntranceId() != null && position.getLocationId() == null)) {
+        if (position.getVersion() != version || position.getJourney() != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Положение изменилось");
         }
         var from = catalog.plot(position.getPlace().getLayoutKey());
@@ -318,7 +306,7 @@ class TravelService implements LocationVisitPolicy {
         Location location = visibleVisit(position);
         var visit = location == null ? null : new VisitedLocation(location.getId(), location.getCode());
         return new Position(position.getPlace().getId(), position.getVersion(), now.toEpochMilli(), trip,
-                position.getEntranceId(), visit, position.getRoomId());
+                visit, position.getRoomId());
     }
 
     private Location visibleVisit(CharacterPosition position) {

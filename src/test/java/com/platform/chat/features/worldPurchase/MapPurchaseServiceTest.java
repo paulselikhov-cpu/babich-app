@@ -94,7 +94,7 @@ class MapPurchaseServiceTest {
         }
 
         var request = new MapPurchaseController.Purchase(9, null, offerId, "100", UUID.randomUUID(),
-                "MY_HOME", "Мой дом", null, true);
+                "MY_HOME", "Мой дом", null, true, null);
 
         assertThatThrownBy(() -> service.purchase(7L, request))
                 .isInstanceOfSatisfying(ResponseStatusException.class, error -> {

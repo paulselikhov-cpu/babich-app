@@ -10,8 +10,6 @@ import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.worldMap.Building;
 import com.platform.chat.domain.worldMap.BuildingRepository;
-import com.platform.chat.domain.worldMap.Entrance;
-import com.platform.chat.domain.worldMap.EntranceRepository;
 import com.platform.chat.domain.worldMap.MapLayout;
 import com.platform.chat.domain.worldMap.MapLayoutCatalog;
 import com.platform.chat.domain.worldMap.Place;
@@ -57,7 +55,6 @@ public class WorldMapController {
     private final CityRepository cities;
     private final PlaceRepository places;
     private final BuildingRepository buildings;
-    private final EntranceRepository entrances;
     private final LocationRepository locations;
     private final LocationUserRepository memberships;
     private final LocationService permissions;
@@ -86,8 +83,6 @@ public class WorldMapController {
         var layout = catalog.layout();
         Map<Long, List<Location>> occupied = locations.findByCityId(city.getId()).stream()
                 .collect(Collectors.groupingBy(location -> location.getPlace().getId()));
-        Map<Long, List<Entrance>> cityEntrances = entrances.findByPlaceCityIdOrderByNumber(city.getId()).stream()
-                .collect(Collectors.groupingBy(entrance -> entrance.getPlace().getId()));
         Map<Long, Building> cityBuildings = buildings.findByPlaceCityId(city.getId()).stream()
                 .collect(Collectors.toMap(building -> building.getPlace().getId(), building -> building));
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
@@ -96,7 +91,7 @@ public class WorldMapController {
             var plot = catalog.plot(place.getLayoutKey());
             var building = cityBuildings.get(place.getId());
             return state(place.getId(), plot, firstLocation(occupied.get(place.getId())), membershipIds, building,
-                    cityEntrances.getOrDefault(place.getId(), List.of()), city.getCityLevel(), characterId);
+                    city.getCityLevel(), characterId);
         }).toList();
         long startPlaceId = lots.stream().filter(place -> {
             Building building = cityBuildings.get(place.getId());
@@ -141,9 +136,8 @@ public class WorldMapController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
         Location location = firstLocation(locations.findByPlaceId(placeId));
         Building building = buildings.findByPlaceId(placeId).orElse(null);
-        var addressEntrances = building == null ? List.<Entrance>of() : entrances.findByBuildingIdOrderByNumber(building.getId());
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
-        return state(place.getId(), catalog.plot(place.getLayoutKey()), location, membershipIds, building, addressEntrances,
+        return state(place.getId(), catalog.plot(place.getLayoutKey()), location, membershipIds, building,
                 place.getCity().getCityLevel(), characterId);
     }
 
@@ -158,7 +152,7 @@ public class WorldMapController {
                 .filter(candidate -> catalog.minimumLevel(catalog.plot(candidate.getPlace().getLayoutKey()))
                         <= candidate.getCity().getCityLevel())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Адрес не найден"));
-        return new WorldMapResponse.LocationAddress(location.getPlace().getId(), location.getId(), entranceId(location));
+        return new WorldMapResponse.LocationAddress(location.getPlace().getId(), location.getId());
     }
 
     @GetMapping("/api/places/search")
@@ -200,50 +194,44 @@ public class WorldMapController {
     private WorldMapResponse.SearchAddress searchAddress(Location location) {
         var place = location.getPlace();
         return new WorldMapResponse.SearchAddress(location.getCode(), location.getName(), catalog.plot(place.getLayoutKey()).address(),
-                place.getId(), location.getId(), entranceId(location));
+                place.getId(), location.getId());
     }
 
-    private Long entranceId(Location location) {
-        var unit = location.getUnit();
-        return unit != null && unit.getEntrance().getBuilding().getMode() == Building.Mode.DIRECTORY
-                ? unit.getEntrance().getId() : null;
-    }
+
 
     private Location firstLocation(List<Location> locations) {
         return locations == null || locations.isEmpty() ? null : locations.getFirst();
     }
 
     private WorldMapResponse.PlaceState state(long id, MapLayout.Plot plot, Location location, Set<Long> memberships,
-                                             Building building, List<Entrance> addressEntrances, int cityLevel, Long characterId) {
+                                             Building building, int cityLevel, Long characterId) {
         int minimumLevel = catalog.minimumLevel(plot);
         if (cityLevel < minimumLevel) {
             return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), LOCKED_ZONE, NONE, null,
-                    plot.building(), List.of(), minimumLevel, false);
+                    plot.building(), minimumLevel, false);
         }
         if (building != null && building.getMode() == Building.Mode.DIRECTORY) {
-            var availableEntrances = addressEntrances.stream()
-                    .map(entrance -> new WorldMapResponse.EntranceAddress(entrance.getId(), entrance.getNumber())).toList();
-            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, CHOOSE_ENTRANCE, null,
-                    "tower", availableEntrances, minimumLevel, characterId.equals(building.getOwnerId()));
+            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, DIRECTORY, null,
+                    "tower", minimumLevel, characterId.equals(building.getOwnerId()));
         }
         if (plot.reservedForSystem() && (location == null || !location.isOpen())) {
-            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), CLOSED_SERVICE, NONE, null, plot.building(), List.of(), minimumLevel, false);
+            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), CLOSED_SERVICE, NONE, null, plot.building(), minimumLevel, false);
         }
         if (location == null) {
             return plot.building() == null
-                    ? new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), VACANT, CREATE, null, null, List.of(), minimumLevel, false)
-                    : new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, NONE, null, plot.building(), List.of(), minimumLevel, false);
+                    ? new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), VACANT, CREATE, null, null, minimumLevel, false)
+                    : new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, NONE, null, plot.building(), minimumLevel, false);
         }
         String artwork = SystemLocationCode.GENERAL_MARKET.equals(plot.systemCode()) ? "market" : plot.building();
         if (artwork == null && location.getType() != SYSTEM) {
             artwork = "PRIVATE_HOUSE".equals(location.getTemplate().getCode()) ? "cottage" : "block";
         }
         if (permissions.requiresMembership(location) && !memberships.contains(location.getId())) {
-            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), PRIVATE, NONE, null, artwork, List.of(), minimumLevel, false);
+            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), PRIVATE, NONE, null, artwork, minimumLevel, false);
         }
         var entry = new WorldMapResponse.AddressedLocation(location.getId(), location.getCode(), location.getName(),
                 location.getType().name());
         return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), location.getType() == SYSTEM ? OPEN_SERVICE : BUILT,
-                ENTER, entry, artwork, List.of(), minimumLevel, false);
+                ENTER, entry, artwork, minimumLevel, false);
     }
 }

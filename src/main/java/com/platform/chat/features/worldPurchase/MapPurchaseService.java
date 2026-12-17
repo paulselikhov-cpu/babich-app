@@ -30,15 +30,16 @@ import java.util.Objects;
 @RequiredArgsConstructor
 class MapPurchaseService {
     enum Kind { PRIVATE, PUBLIC, BUSINESS, BUILDING }
-    record Offer(String id, Kind kind, Long templateId, String title, long price, String version, Integer entrances, Integer units) {}
+    record Offer(String id, Kind kind, Long templateId, String title, long price, String version, Integer units, List<OfferRoom> rooms) {}
+    record OfferRoom(Long id, String name) {}
     record Offers(long balance, List<Offer> offers) {}
     record Result(long placeId, Long buildingId, Long locationId, String code, long balance) {}
-    record Slot(long id, int entrance, int number, boolean listed, boolean occupied) {}
+    record Slot(long id, int number, boolean listed, boolean occupied) {}
     record Management(long id, String address, int floors, List<Slot> slots) {}
 
     private static final String BUSINESS_TEMPLATE = "BUSINESS_KIOSK";
-    private static final int ENTRANCE_COUNT = 2;
-    private static final int SLOTS_PER_ENTRANCE = 3;
+    private static final int UNIT_COUNT = 6;
+    private static final int BUILDING_PRICE_FACTOR = 2;
 
     private final ChatUserRepository characters;
     private final PlaceRepository places;
@@ -77,7 +78,7 @@ class MapPurchaseService {
         Place place = places.lockInCity(request.placeId(), character.getCityId()).orElseThrow(MapPurchaseService::missing);
         Unit unit = request.unitId() == null ? null
                 : units.lockInPlace(request.unitId(), place.getId()).orElseThrow(MapPurchaseService::missing);
-        visits.requirePurchasePosition(characterId, place.getId(), unit == null ? null : unit.getEntrance().getId());
+        visits.requirePurchasePosition(characterId, place.getId());
         var offer = availableOffers(place, unit).stream().filter(candidate -> candidate.id().equals(request.offerId())
                         && candidate.version().equals(request.priceVersion()))
                 .findFirst().orElseThrow(() -> conflict("Предложение изменилось"));
@@ -88,17 +89,16 @@ class MapPurchaseService {
         Long locationId = null;
         String code = null;
         if (offer.kind() == Kind.BUILDING) {
-            var slots = buildingService.createDirectory(place, characterId, 9, ENTRANCE_COUNT, SLOTS_PER_ENTRANCE, false);
-            buildingId = slots.getFirst().getEntrance().getBuilding().getId();
+            var slots = buildingService.createDirectory(place, characterId, 9, UNIT_COUNT, false);
+            buildingId = slots.getFirst().getBuilding().getId();
             payment.chargeBuildingPurchase(characterId, offer.price(), buildingId);
         } else {
             validateDraft(request);
-            boolean publicLocation = offer.kind() == Kind.PUBLIC
-                    || (offer.kind() == Kind.BUSINESS && Boolean.TRUE.equals(request.isPublic()));
+            boolean publicLocation = offer.kind() != Kind.PRIVATE;
             var type = offer.kind() == Kind.BUSINESS ? LocationType.BUSINESS : LocationType.DEFAULT;
             var location = locationService.createPurchasedLocation(offer.templateId(), characterId, place.getId(), unit,
-                    request.code(), request.name().strip(), request.description(), publicLocation, type);
-            buildingId = location.getUnit().getEntrance().getBuilding().getId();
+                    request.code(), request.name().strip(), request.description(), publicLocation, type, request.roomCodes());
+            buildingId = location.getUnit().getBuilding().getId();
             locationId = location.getId();
             code = location.getCode();
         }
@@ -112,8 +112,8 @@ class MapPurchaseService {
     public Management building(Long characterId, Long placeId) {
         var building = ownedBuilding(characterId, placeId);
         var occupied = locations.findByPlaceId(placeId).stream().map(location -> location.getUnit().getId()).toList();
-        var slots = units.findByEntranceBuildingIdOrderByNumber(building.getId()).stream().map(unit ->
-                new Slot(unit.getId(), unit.getEntrance().getNumber(), unit.getNumber(), unit.isListed(), occupied.contains(unit.getId())))
+        var slots = units.findByBuildingIdOrderByNumber(building.getId()).stream().map(unit ->
+                new Slot(unit.getId(), unit.getNumber(), unit.isListed(), occupied.contains(unit.getId())))
                 .toList();
         return new Management(building.getId(), layout.plot(building.getPlace().getLayoutKey()).address(), building.getFloors(), slots);
     }
@@ -138,7 +138,7 @@ class MapPurchaseService {
         if (unit == null) {
             if (plot.building() != null || buildings.findByPlaceId(place.getId()).isPresent()
                     || locations.existsByPlaceId(place.getId())) return List.of();
-        } else if (unit.getEntrance().getBuilding().getMode() != Building.Mode.DIRECTORY
+        } else if (unit.getBuilding().getMode() != Building.Mode.DIRECTORY
                 || !unit.isListed() || locations.existsByUnitId(unit.getId())) return List.of();
 
         var offers = new ArrayList<Offer>();
@@ -149,9 +149,9 @@ class MapPurchaseService {
                 offers.add(locationOffer(template, Kind.PRIVATE));
                 offers.add(locationOffer(template, Kind.PUBLIC));
                 if (unit == null && "PRIVATE_HOUSE".equals(template.getCode())) {
-                    long price = Math.multiplyExact(template.getPriceCoin(), ENTRANCE_COUNT);
+                    long price = Math.multiplyExact(template.getPriceCoin(), BUILDING_PRICE_FACTOR);
                     offers.add(new Offer("BUILDING", Kind.BUILDING, null, "Многоэтажный дом", price,
-                            Long.toString(price), ENTRANCE_COUNT, ENTRANCE_COUNT * SLOTS_PER_ENTRANCE));
+                            Long.toString(price), UNIT_COUNT, List.of()));
                 }
             }
         }
@@ -161,7 +161,8 @@ class MapPurchaseService {
     private Offer locationOffer(LocationTemplate template, Kind kind) {
         long price = template.getPriceCoin();
         return new Offer(kind.name() + "-" + template.getId(), kind, template.getId(), template.getName(), price,
-                Long.toString(price), null, null);
+                Long.toString(price), null, kind == Kind.BUSINESS ? template.getTemplateRooms().stream()
+                        .map(room -> new OfferRoom(room.getId(), room.getName())).toList() : List.of());
     }
 
     private Building ownedBuilding(Long characterId, Long placeId) {

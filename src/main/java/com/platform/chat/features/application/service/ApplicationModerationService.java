@@ -2,7 +2,7 @@ package com.platform.chat.features.application.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.engines.application.entity.Application;
 import com.platform.chat.engines.application.repository.ApplicationRepository;
@@ -20,6 +20,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ApplicationModerationService {
 
+    private final LocationRoles roles;
     private final ApplicationRepository applicationRepository;
     private final ChatUserRepository chatUserRepository;
     private final ApplicationService applicationService;
@@ -67,11 +68,11 @@ public class ApplicationModerationService {
                 : chatUserRepository.findById(applicantId).orElse(null);
         boolean sameCity = applicant != null
                 && resolver.getCityId().equals(applicant.getCityId());
-        boolean mayorAction = resolver.getCivicRole() == CivicRole.MAYOR && sameCity;
+        boolean mayorAction = roles.managesCity(resolver) && sameCity;
 
         if (!platformStaff && !mayorAction) {
             throw new AccessDeniedException(
-                    "Модерация доступна мэру своего города и сотрудникам платформы");
+                    "Модерация доступна директору мэрии своего города и сотрудникам платформы");
         }
 
         return new ResolutionScope(

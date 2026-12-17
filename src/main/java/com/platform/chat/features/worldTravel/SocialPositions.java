@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SocialPositions {
-    public record Position(Long characterId, Long locationId, Long entranceId, Instant arrivesAt) {}
+    public record Position(Long characterId, Long locationId, Instant arrivesAt) {}
 
     private final PositionRepository positions;
 

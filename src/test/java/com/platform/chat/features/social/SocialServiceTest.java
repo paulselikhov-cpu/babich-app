@@ -130,7 +130,7 @@ class SocialServiceTest {
         when(relationships.contacts(eq(5L), eq(true), anyString(), anyString(), anyLong(), any()))
                 .thenReturn(List.of(person));
         when(presence.onlineCharacters(eq(List.of(9L)), any(Instant.class))).thenReturn(Set.of(9L)).thenReturn(Set.of());
-        when(positions.find(Set.of(9L))).thenReturn(Map.of(9L, new SocialPositions.Position(9L, 8L, null, null)));
+        when(positions.find(Set.of(9L))).thenReturn(Map.of(9L, new SocialPositions.Position(9L, 8L, null)));
         when(access.findAccessibleLocations(5L, List.of(8L))).thenReturn(List.of());
 
         var hidden = service.friends("viewer", 5, "", null).entries().getFirst();

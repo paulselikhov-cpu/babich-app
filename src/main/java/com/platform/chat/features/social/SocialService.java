@@ -35,7 +35,7 @@ public class SocialService {
 
     public enum Action { REQUEST, CANCEL, ACCEPT, DECLINE, REMOVE }
     enum Relationship { NONE, OUTGOING, INCOMING, FRIEND }
-    enum Status { OFFLINE, STREET, WALKING, ENTRANCE, LOCATION, PRIVATE_LOCATION }
+    enum Status { OFFLINE, STREET, WALKING, LOCATION, PRIVATE_LOCATION }
     record State(long version, Relationship relationship) {}
     record Person(Long id, String characterName, String avatarUrl) {}
     record PlaceLink(String name, Long placeId) {}
@@ -177,7 +177,7 @@ public class SocialService {
             if (position.arrivesAt() != null && position.arrivesAt().isAfter(now)) {
                 return new Friend(friend, Status.WALKING, null);
             }
-            return new Friend(friend, position.entranceId() == null ? Status.STREET : Status.ENTRANCE, null);
+            return new Friend(friend, Status.STREET, null);
         });
     }
 

@@ -287,10 +287,8 @@ WHERE d.code = 'CENTRAL'
   AND NOT EXISTS (SELECT 1 FROM locations l WHERE l.city_id = d.id AND l.code = 'REAL_ESTATE_MARKET');
 
 -- ===================================
-UPDATE locations l SET is_open = TRUE, opened_at = COALESCE(opened_at, NOW()),
-    owner_id = COALESCE(owner_id, (SELECT MIN(u.id) FROM chat_users u
-        WHERE u.city_id = l.city_id AND u.civic_role = 'MAYOR'))
-WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET' AND (NOT is_open OR owner_id IS NULL);
+UPDATE locations SET is_open = TRUE, opened_at = COALESCE(opened_at, NOW())
+WHERE type = 'SYSTEM' AND code = 'GENERAL_MARKET' AND NOT is_open;
 
 -- Прямые входы для системных зданий
 -- ===================================
@@ -299,26 +297,17 @@ SELECT place_id, 'DIRECT', 1 FROM locations
 WHERE type = 'SYSTEM' AND code <> 'LENIN_SQUARE'
 ON CONFLICT (place_id) DO NOTHING;
 
-INSERT INTO world_entrances (building_id, place_id, entrance_number)
-SELECT id, place_id, 1 FROM world_buildings WHERE mode = 'DIRECT'
-ON CONFLICT (building_id, entrance_number) DO NOTHING;
-
-INSERT INTO world_units (entrance_id, place_id, unit_number, listed)
-SELECT e.id, e.place_id, 1, FALSE FROM world_entrances e
-JOIN world_buildings b ON b.id = e.building_id WHERE b.mode = 'DIRECT'
-ON CONFLICT (entrance_id, unit_number) DO NOTHING;
+INSERT INTO world_units (building_id, place_id, unit_number, listed)
+SELECT id, place_id, 1, FALSE FROM world_buildings WHERE mode='DIRECT'
+ON CONFLICT (building_id, unit_number) DO NOTHING;
 
 UPDATE locations l SET unit_id = u.id FROM world_units u
-JOIN world_entrances e ON e.id = u.entrance_id
-JOIN world_buildings b ON b.id = e.building_id
+JOIN world_buildings b ON b.id = u.building_id
 WHERE l.place_id = u.place_id AND b.mode = 'DIRECT' AND l.type = 'SYSTEM' AND l.unit_id IS NULL;
 
-ALTER TABLE world_entrances DROP CONSTRAINT IF EXISTS fk_entrance_building_place;
-ALTER TABLE world_entrances ADD CONSTRAINT fk_entrance_building_place
+ALTER TABLE world_units DROP CONSTRAINT IF EXISTS fk_unit_building_place;
+ALTER TABLE world_units ADD CONSTRAINT fk_unit_building_place
     FOREIGN KEY (building_id, place_id) REFERENCES world_buildings (id, place_id) ON DELETE CASCADE;
-ALTER TABLE world_units DROP CONSTRAINT IF EXISTS fk_unit_entrance_place;
-ALTER TABLE world_units ADD CONSTRAINT fk_unit_entrance_place
-    FOREIGN KEY (entrance_id, place_id) REFERENCES world_entrances (id, place_id) ON DELETE CASCADE;
 ALTER TABLE locations DROP CONSTRAINT IF EXISTS fk_location_unit_place;
 ALTER TABLE locations ADD CONSTRAINT fk_location_unit_place
     FOREIGN KEY (unit_id, place_id) REFERENCES world_units (id, place_id);
@@ -328,103 +317,103 @@ ALTER TABLE locations ADD CONSTRAINT fk_location_unit_place
 -- ===================================
 
 -- Мэрия: 3 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Приёмная', 'Место ожидания приёма', true, false, 0, 'CITY_HALL_RECEPTION'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Приёмная', 'Место ожидания приёма', true, false, 0, 'CITY_HALL_RECEPTION', false
 FROM locations l WHERE l.code = 'CITY_HALL'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Приёмная');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Зал заседаний', 'Здесь проходят совещания в мэрии', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Зал заседаний', 'Здесь проходят совещания в мэрии', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'CITY_HALL'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Зал заседаний');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Кабинет мэра', 'Личный кабинет главы города', true, false, 2, 'CITY_HALL_MAYORS_OFFICE'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Кабинет мэра', 'Личный кабинет главы города', true, false, 2, 'CITY_HALL_MAYORS_OFFICE', true
 FROM locations l WHERE l.code = 'CITY_HALL'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Кабинет мэра');
 
 -- Площадь Ленина: 2 комнаты
 UPDATE rooms SET name = 'Площадь Ленина' WHERE code = 'LENIN_SQUARE_MAIN' AND name = 'Площадь';
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Площадь Ленина', 'Открытое пространство для собраний', true, false, 0, 'LENIN_SQUARE_MAIN'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Площадь Ленина', 'Открытое пространство для собраний', true, false, 0, 'LENIN_SQUARE_MAIN', false
 FROM locations l WHERE l.code = 'LENIN_SQUARE'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.code = 'LENIN_SQUARE_MAIN');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Тёплые трубы', 'Место для ночлега бомжей', true, false, 1, 'LENIN_SQUARE_HOMELESS'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Тёплые трубы', 'Место для ночлега бомжей', true, false, 1, 'LENIN_SQUARE_HOMELESS', true
 FROM locations l WHERE l.code = 'LENIN_SQUARE'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Тёплые трубы');
 
 -- Полицейский участок: 3 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Дежурная часть', 'Главное помещение участка', true, false, 0, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Дежурная часть', 'Главное помещение участка', true, false, 0, 'DEFAULT', false
 FROM locations l WHERE l.code = 'POLICE_STATION'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Дежурная часть');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Кабинет следователя', 'Место допросов', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Кабинет следователя', 'Место допросов', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'POLICE_STATION'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Кабинет следователя');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Обходной лист', 'Помещение для оформления', true, false, 2, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Обходной лист', 'Помещение для оформления', true, false, 2, 'DEFAULT', true
 FROM locations l WHERE l.code = 'POLICE_STATION'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Обходной лист');
 
 -- Тюрьма: 3 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Приёмный изолятор', 'Первичное размещение', true, false, 0, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Приёмный изолятор', 'Первичное размещение', true, false, 0, 'DEFAULT', false
 FROM locations l WHERE l.code = 'PRISON'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Приёмный изолятор');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Камера', 'Общая камера', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Камера', 'Общая камера', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'PRISON'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Камера');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Комната свиданий', 'Место для встреч', true, false, 2, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Комната свиданий', 'Место для встреч', true, false, 2, 'DEFAULT', true
 FROM locations l WHERE l.code = 'PRISON'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Комната свиданий');
 
 -- Банк: 3 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Операционный зал', 'Главный зал банка', true, false, 0, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Операционный зал', 'Главный зал банка', true, false, 0, 'DEFAULT', false
 FROM locations l WHERE l.code = 'BANK'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Операционный зал');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Хранилище', 'Место хранения ценностей', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Хранилище', 'Место хранения ценностей', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'BANK'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Хранилище');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Кабинет директора', 'Кабинет управляющего банком', true, false, 2, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Кабинет директора', 'Кабинет управляющего банком', true, false, 2, 'DEFAULT', true
 FROM locations l WHERE l.code = 'BANK'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Кабинет директора');
 
 -- Склад: 3 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Приёмка', 'Зона приёма товара', true, false, 0, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Приёмка', 'Зона приёма товара', true, false, 0, 'DEFAULT', false
 FROM locations l WHERE l.code = 'WAREHOUSE'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Приёмка');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Стеллажи', 'Основное хранилище', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Стеллажи', 'Основное хранилище', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'WAREHOUSE'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Стеллажи');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Офис', 'Административное помещение', true, false, 2, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Офис', 'Административное помещение', true, false, 2, 'DEFAULT', true
 FROM locations l WHERE l.code = 'WAREHOUSE'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Офис');
 
 -- Магазин: 2 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Торговый зал', 'Основная торговая площадь', true, false, 0, 'GENERAL_MARKET_MAIN'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Торговый зал', 'Основная торговая площадь', true, false, 0, 'GENERAL_MARKET_MAIN', false
 FROM locations l WHERE l.code = 'GENERAL_MARKET'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Торговый зал');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Подсобка', 'Подсобное помещение', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Подсобка', 'Подсобное помещение', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'GENERAL_MARKET'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Подсобка');
 
 -- Рынок недвижимости: 2 комнаты
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Зал ожидания', 'Зона ожидания для клиентов', true, false, 0, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Зал ожидания', 'Зона ожидания для клиентов', true, false, 0, 'DEFAULT', false
 FROM locations l WHERE l.code = 'REAL_ESTATE_MARKET'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Зал ожидания');
-INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code)
-SELECT l.id, 'Кабинет риелтора', 'Офис для сделок с недвижимостью', true, false, 1, 'DEFAULT'
+INSERT INTO rooms (location_id, name, description, store_history, is_custom, order_index, code, is_private)
+SELECT l.id, 'Кабинет риелтора', 'Офис для сделок с недвижимостью', true, false, 1, 'DEFAULT', true
 FROM locations l WHERE l.code = 'REAL_ESTATE_MARKET'
                    AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.location_id = l.id AND r.name = 'Кабинет риелтора');
 
@@ -496,3 +485,10 @@ VALUES
      'Каждое рассмотренное заявление приносит дополнительный опыт городу.', false,
      'APPLICATIONS_RESOLVED', 1, 150, true)
 ON CONFLICT (level_number, code) DO NOTHING;
+
+-- Уникальные коды нужны только для управляемых локаций.
+UPDATE rooms r SET code = 'ROOM_' || r.id FROM locations l
+ WHERE l.id = r.location_id AND l.type IN ('SYSTEM','BUSINESS') AND r.code = 'DEFAULT';
+CREATE UNIQUE INDEX IF NOT EXISTS uq_room_code_per_location ON rooms(location_id, code) WHERE code <> 'DEFAULT';
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_location_management ON location_users(location_id,role) WHERE role IN ('OWNER','DIRECTOR');

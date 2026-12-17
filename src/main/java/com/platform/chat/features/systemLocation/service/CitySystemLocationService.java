@@ -1,7 +1,7 @@
 package com.platform.chat.features.systemLocation.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.city.entity.CitySettings;
@@ -16,8 +16,6 @@ import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.features.systemLocation.dto.CitySystemLocationOverview;
 import com.platform.chat.features.systemLocation.dto.CitySystemLocationStatus;
 import com.platform.chat.features.systemLocation.dto.SystemLocationDirectorCandidate;
-import com.platform.chat.domain.location.port.LocationVisitPolicy;
-import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -32,7 +30,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CitySystemLocationService {
 
-    private final ApplicationEventPublisher events;
+    private static final long OPENING_REWARD_XP = 3L;
+    private final LocationRoles roles;
     private final CityRepository cityRepository;
     private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
     private final CitySettingsService settingsService;
@@ -65,7 +64,7 @@ public class CitySystemLocationService {
     ) {
         City city = cityRepository.findByIdForUpdate(cityId)
                 .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
-        ChatUser mayor = requireCurrentMayor(city, characterId);
+        requireCurrentMayor(city, characterId);
         Location location = getSystemLocation(cityId, locationCode);
         if (location.isOpen()) {
             throw new IllegalStateException("Системная локация уже открыта");
@@ -92,9 +91,10 @@ public class CitySystemLocationService {
         walletRepository.save(treasury);
         location.setOpen(true);
         location.setOpenedAt(Instant.now());
-        if (isManagedLocation(locationCode)) {
-            location.setOwner(mayor);
-        }
+        Location hall = getSystemLocation(cityId, SystemLocationCode.CITY_HALL);
+        if (hall.getOwner() == null) throw new IllegalStateException("У мэрии нет владельца");
+        roles.assignOwner(location, hall.getOwner());
+        city.setCityXp(Math.addExact(city.getCityXp(), OPENING_REWARD_XP));
         locationRepository.save(location);
         mapChanges.changed(city);
         return getOverview(cityId, characterId);
@@ -109,20 +109,10 @@ public class CitySystemLocationService {
     ) {
         City city = cityRepository.findByIdForUpdate(cityId)
                 .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
-        ChatUser actor = requireCityCharacter(cityId, actorId);
+        requireCityCharacter(cityId, actorId);
         Location location = requireManagedLocation(cityId, locationCode);
-        if (actor.getCivicRole() != CivicRole.MAYOR
-                && (location.getOwner() == null
-                || !Objects.equals(location.getOwner().getId(), actorId))) {
-            throw new AccessDeniedException("Назначить директора может только мэр или владелец объекта");
-        }
-
-        ChatUser director = requireCityCharacter(cityId, directorId);
-        if (location.getOwner() != null && !Objects.equals(location.getOwner().getId(), directorId)) {
-            events.publishEvent(new LocationVisitPolicy.AccessRevoked(location.getId(), location.getOwner().getId()));
-        }
-        location.setOwner(director);
-        locationRepository.save(location);
+        roles.delegateTo(locationRepository.lockById(location.getId()).orElseThrow(), actorId,
+                requireCityCharacter(cityId, directorId));
         return getOverview(cityId, actorId);
     }
 
@@ -133,18 +123,16 @@ public class CitySystemLocationService {
             String locationCode,
             String namePrefix
     ) {
-        ChatUser actor = requireCityCharacter(cityId, actorId);
+        requireCityCharacter(cityId, actorId);
         Location location = requireManagedLocation(cityId, locationCode);
-        if (actor.getCivicRole() != CivicRole.MAYOR
-                && (location.getOwner() == null
-                || !Objects.equals(location.getOwner().getId(), actorId))) {
+        if (roles.role(location, actorId) != com.platform.chat.domain.location.enums.LocationUserRole.OWNER) {
             throw new AccessDeniedException("Недостаточно прав для выбора директора");
         }
 
         String prefix = namePrefix == null ? "" : namePrefix.trim();
         return chatUserRepository
-                .findTop20ByCityIdAndCivicRoleNotAndCharacterNameStartingWithIgnoreCaseOrderByCharacterNameAsc(
-                        cityId, CivicRole.MAYOR, prefix)
+                .findTop20ByCityIdAndIdNotAndCharacterNameStartingWithIgnoreCaseOrderByCharacterNameAsc(
+                        cityId, actorId, prefix)
                 .stream()
                 .map(character -> new SystemLocationDirectorCandidate(
                         character.getId(), character.getCharacterName()))
@@ -161,7 +149,7 @@ public class CitySystemLocationService {
         OpeningRule rule = getOpeningRule(location.getCode(), settings);
         boolean availableToOpen = !location.isOpen()
                 && rule != null
-                && actor.getCivicRole() == CivicRole.MAYOR
+                && roles.managesCity(actor)
                 && city.getCityLevel() >= rule.requiredLevel()
                 && treasuryBalance >= rule.cost();
         ChatUser owner = location.getOwner();
@@ -195,9 +183,6 @@ public class CitySystemLocationService {
     }
 
     private Location requireManagedLocation(Long cityId, String locationCode) {
-        if (!isManagedLocation(locationCode)) {
-            throw new IllegalArgumentException("Для этой системной локации назначение директора не поддерживается");
-        }
         Location location = getSystemLocation(cityId, locationCode);
         if (!location.isOpen()) {
             throw new IllegalStateException("Сначала мэр должен открыть системную локацию");
@@ -205,15 +190,11 @@ public class CitySystemLocationService {
         return location;
     }
 
-    private boolean isManagedLocation(String locationCode) {
-        return SystemLocationCode.GENERAL_MARKET.equals(locationCode)
-                || SystemLocationCode.WAREHOUSE.equals(locationCode);
-    }
 
     private ChatUser requireCurrentMayor(City city, Long characterId) {
         ChatUser actor = requireCityCharacter(city.getId(), characterId);
-        if (actor.getCivicRole() != CivicRole.MAYOR) {
-            throw new AccessDeniedException("Открыть системную локацию может только действующий мэр города");
+        if (!roles.managesCity(actor)) {
+            throw new AccessDeniedException("Открыть системную локацию может только директор мэрии");
         }
         return actor;
     }

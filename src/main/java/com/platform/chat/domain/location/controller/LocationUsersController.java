@@ -38,7 +38,10 @@ public class LocationUsersController {
             Principal principal
     ) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
-        locationService.assertLocationAccessible(locationId, characterId);
+        var location = locationService.getLocationForView(locationId, characterId);
+        if (location.getMemberRole() == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Список доступен только участникам");
+        }
         return locationUsersService.getLocationUsers(locationId, query, filter, page, size);
     }
 

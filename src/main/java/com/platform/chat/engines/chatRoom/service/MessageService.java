@@ -14,7 +14,6 @@ import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.room.entity.RoomReadStatus;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.service.LocationService;
@@ -215,17 +214,10 @@ public class MessageService {
 
         if (!isAuthor) {
             var location = message.getRoom().getLocation();
-            var member = location != null && location.getType() != LocationType.SYSTEM
-                    ? locationUserRepository.findByLocationIdAndCharacterId(
-                    location.getId(),
-                    character.getId()
-            ).orElse(null)
-                    : null;
-
-            boolean isModerator = location != null && location.getType() == LocationType.SYSTEM
-                    ? character.getRole() == ChatRole.ADMIN || character.getCivicRole() == CivicRole.MAYOR
-                    : member != null && (member.getRole() == LocationUserRole.OWNER
-                            || member.getRole() == LocationUserRole.MODERATOR);
+            var role = locationUserRepository.findByLocationIdAndCharacterId(location.getId(), character.getId())
+                    .map(com.platform.chat.domain.location.entity.LocationUser::getRole).orElse(null);
+            boolean isModerator = role == LocationUserRole.OWNER || role == LocationUserRole.DIRECTOR
+                    || (location.getType() == LocationType.SYSTEM && character.getRole() == ChatRole.ADMIN);
 
             if (!isModerator) {
                 throw new RuntimeException("Нет прав для удаления сообщения");

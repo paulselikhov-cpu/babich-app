@@ -1,7 +1,7 @@
 package com.platform.chat.features.mayorEngine.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.city.entity.CitySettings;
@@ -56,6 +56,7 @@ public class MayorEngineService {
 
     private static final String CITY_ENTITY_TYPE = City.class.getSimpleName();
 
+    private final LocationRoles roles;
     private final CityRepository cityRepository;
     private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
     private final CitySettingsService citySettingsService;
@@ -304,9 +305,7 @@ public class MayorEngineService {
 
         City city = cityRepository.findByIdForUpdate(application.getProcessedByCityId())
                 .orElse(null);
-        if (city == null || chatUserRepository.findByCityIdAndCivicRole(
-                        city.getId(), CivicRole.MAYOR).stream()
-                .noneMatch(mayor -> mayor.getId().equals(resolver.getId()))) {
+        if (city == null || !roles.managesCity(resolver)) {
             return;
         }
 
@@ -555,8 +554,8 @@ public class MayorEngineService {
         ChatUser mayor = chatUserRepository.findById(mayorCharacterId).orElse(null);
         if (mayor == null
                 || !Objects.equals(mayor.getCityId(), city.getId())
-                || mayor.getCivicRole() != CivicRole.MAYOR) {
-            throw new IllegalStateException("Действие доступно только действующему мэру города");
+                || !roles.managesCity(mayor)) {
+            throw new IllegalStateException("Действие доступно только директору мэрии");
         }
         return mayor;
     }

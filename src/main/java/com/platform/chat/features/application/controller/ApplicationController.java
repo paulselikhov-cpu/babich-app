@@ -1,7 +1,7 @@
 package com.platform.chat.features.application.controller;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 
 import com.platform.chat.engines.application.dto.ApplicationSummary;
@@ -26,7 +26,7 @@ import java.util.List;
  * ({@code ApplicationSubmissionService}, ядро процесса), а наружу отдаются DTO,
  * не JPA-entity.
  *
- * <p>Список заявок доступен мэру своего города и сотрудникам платформы.</p>
+ * <p>Список заявок доступен директору мэрии своего города и сотрудникам платформы.</p>
  */
 @RestController
 @RequestMapping("/api/applications")
@@ -35,6 +35,7 @@ public class ApplicationController {
 
     private static final String DEFAULT_REJECT_REASON = "Отклонено по решению сотрудника мэрии";
 
+    private final LocationRoles roles;
     private final ApplicationSubmissionService submissionService;
     private final ApplicationModerationService moderationService;
     private final ApplicationQueryService queryService;
@@ -57,7 +58,7 @@ public class ApplicationController {
         return ResponseEntity.ok(ApplicationSummary.from(moderationService.approve(id, resolver)));
     }
 
-    /** Отклонить заявку мэру своего города или сотруднику платформы. */
+    /** Отклонить заявку директору мэрии своего города или сотруднику платформы. */
     @PostMapping("/{id}/reject")
     public ResponseEntity<ApplicationSummary> rejectApplication(
             @PathVariable Long id,
@@ -85,10 +86,10 @@ public class ApplicationController {
         List<ApplicationSummary> applications;
         if (chatUserService.isPlatformStaff(principal.getName())) {
             applications = queryService.getAllApplications();
-        } else if (actor.getCivicRole() == CivicRole.MAYOR) {
+        } else if (roles.managesCity(actor)) {
             applications = moderationService.getApplicationsByCityId(actor.getCityId());
         } else {
-            throw new AccessDeniedException("Доступно только мэру города и сотрудникам платформы");
+            throw new AccessDeniedException("Доступно только директору мэрии своего города и сотрудникам платформы");
         }
         return ResponseEntity.ok(viewAssembler.assemble(applications));
     }
@@ -105,7 +106,7 @@ public class ApplicationController {
     }
 
     /**
-     * Модерация доступна мэру своего города и сотрудникам платформы.
+     * Модерация доступна директору мэрии своего города и сотрудникам платформы.
      * AccessDeniedException → 403 (см. GlobalExceptionHandler), фронт по 403
      * показывает «нет доступа».
      */
@@ -120,7 +121,7 @@ public class ApplicationController {
         Long cityId = moderationService.getApplicationCityId(applicationId);
         ChatUser actor = chatUserService.getChatUserByUserNameAndCity(
                 principal.getName(), cityId);
-        if (actor.getCivicRole() != CivicRole.MAYOR) {
+        if (!roles.managesCity(actor)) {
             throw new AccessDeniedException("Нет прав сотрудника мэрии");
         }
         return actor;

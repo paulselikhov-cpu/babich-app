@@ -11,7 +11,7 @@ import org.hibernate.annotations.OnDeleteAction;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "world_units", uniqueConstraints = {
-        @UniqueConstraint(columnNames = {"entrance_id", "unit_number"}),
+        @UniqueConstraint(columnNames = {"building_id", "unit_number"}),
         @UniqueConstraint(columnNames = {"id", "place_id"})
 })
 public class Unit {
@@ -21,8 +21,8 @@ public class Unit {
 
     @OnDelete(action = OnDeleteAction.CASCADE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "entrance_id", nullable = false)
-    private Entrance entrance;
+    @JoinColumn(name = "building_id", nullable = false)
+    private Building building;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "place_id", nullable = false)
@@ -34,9 +34,9 @@ public class Unit {
     @Column(nullable = false)
     private boolean listed;
 
-    public Unit(Entrance entrance, int number, boolean listed) {
-        this.entrance = entrance;
-        this.place = entrance.getPlace();
+    public Unit(Building building, int number, boolean listed) {
+        this.building = building;
+        this.place = building.getPlace();
         this.number = number;
         this.listed = listed;
     }

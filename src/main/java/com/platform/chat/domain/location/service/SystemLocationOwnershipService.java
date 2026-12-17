@@ -6,8 +6,7 @@ import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
-import com.platform.chat.domain.location.port.LocationVisitPolicy;
-import org.springframework.context.ApplicationEventPublisher;
+import com.platform.chat.domain.location.repository.LocationUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +18,8 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class SystemLocationOwnershipService {
 
-    private final ApplicationEventPublisher events;
+    private final LocationRoles roles;
+    private final LocationUserRepository members;
     private final CityRepository cityRepository;
     private final LocationRepository locationRepository;
 
@@ -32,21 +32,12 @@ public class SystemLocationOwnershipService {
         }
 
         List<Location> locations = locationRepository.findByCityIdAndType(cityId, LocationType.SYSTEM);
-        Location cityHall = locations.stream()
+        locations.stream()
                 .filter(location -> SystemLocationCode.CITY_HALL.equals(location.getCode()))
                 .findFirst()
                 .orElseThrow(() -> new IllegalStateException("В городе не найдена системная локация «Мэрия»"));
-        cityHall.setOwner(mayor);
-
-        for (Location location : locations) {
-            boolean managedSystemLocation = location.isOpen()
-                    && (SystemLocationCode.GENERAL_MARKET.equals(location.getCode())
-                    || SystemLocationCode.WAREHOUSE.equals(location.getCode()));
-            if (managedSystemLocation && location.getOwner() == null) {
-                location.setOwner(mayor);
-            }
-        }
-        locationRepository.saveAll(locations);
+        locations.stream().filter(Location::isOpen).forEach(location ->
+                roles.assignOwner(locationRepository.lockById(location.getId()).orElseThrow(), mayor));
     }
 
     @Transactional
@@ -58,8 +49,10 @@ public class SystemLocationOwnershipService {
                 .filter(location -> location.getOwner() != null
                         && Objects.equals(location.getOwner().getId(), mayorId))
                 .forEach(location -> {
+                    locationRepository.lockById(location.getId()).orElseThrow();
                     location.setOwner(null);
-                    events.publishEvent(new LocationVisitPolicy.AccessRevoked(location.getId(), mayorId));
+                    members.findByLocationIdAndCharacterId(location.getId(), mayorId)
+                            .ifPresent(member -> roles.revoke(location, member));
                 });
         locationRepository.saveAll(locations);
     }

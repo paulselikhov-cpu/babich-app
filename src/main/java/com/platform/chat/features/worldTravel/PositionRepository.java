@@ -10,13 +10,19 @@ import java.util.List;
 interface PositionRepository extends JpaRepository<CharacterPosition, Long> {
     @Query("""
             SELECT new com.platform.chat.features.worldTravel.SocialPositions$Position(
-                    p.characterId, p.locationId, p.entranceId, j.arrivesAt)
+                    p.characterId, p.locationId, j.arrivesAt)
             FROM CharacterPosition p LEFT JOIN p.journey j WHERE p.characterId IN :ids
             """)
     List<SocialPositions.Position> socialPositions(Collection<Long> ids);
 
     @Query("SELECT p.characterId FROM CharacterPosition p WHERE p.locationId = :locationId")
     List<Long> findCharacterIdsVisiting(Long locationId);
+
+    @Query("""
+            SELECT p.characterId FROM CharacterPosition p WHERE p.locationId = :locationId AND p.roomId = :roomId
+            AND NOT EXISTS (SELECT m.id FROM LocationUser m WHERE m.location.id = :locationId AND m.character.id = p.characterId)
+            """)
+    List<Long> guestsInRoom(Long locationId, Long roomId);
 
     @Modifying
     @Query("""

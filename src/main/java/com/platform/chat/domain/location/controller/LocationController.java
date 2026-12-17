@@ -28,7 +28,6 @@ import java.util.List;
  * POST /api/locations/{id}/rooms   — добавить комнату
  * GET  /api/locations/{id}/rooms   — комнаты локации
  * PUT  /api/locations/rooms/{roomId}/history — настройка истории
- * POST /api/locations/{id}/moderator — назначить модератора
  */
 @RestController
 @RequestMapping("/api/locations")
@@ -218,27 +217,25 @@ public class LocationController {
         return ResponseEntity.ok(room);
     }
 
-    /**
-     * POST /api/locations/{locationId}/moderator/{targetCharacterId}
-     * Назначить модератора ("прописать") в локации.
-     * Только для владельца.
-     *
-     * @param ownerId — id персонажа который назначает (владелец)
-     * @param targetCharacterId — id персонажа которого назначают
-     */
-    @PostMapping("/{locationId}/moderator/{targetCharacterId}")
-    public ResponseEntity<LocationUser> appointModerator(
-            @PathVariable Long locationId,
-            @PathVariable Long targetCharacterId,
-            @RequestParam Long ownerId,
-            Principal principal) {
-        chatUserService.assertCharacterOwnedBy(principal.getName(), ownerId);
-        LocationUser member = locationService.appointModerator(
-                locationId,
-                ownerId,
-                targetCharacterId
-        );
-        return ResponseEntity.ok(member);
+    record DirectorChange(String name) {}
+    record RoomSettings(java.util.Map<Long, Boolean> privacy) {}
+
+    @PutMapping("/{locationId}/director")
+    public ResponseEntity<Void> director(@PathVariable Long locationId, @RequestParam Long characterId,
+            @RequestBody DirectorChange request, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        locationService.setDirector(locationId, characterId, request.name());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{locationId}/settings")
+    public ResponseEntity<Void> settings(@PathVariable Long locationId, @RequestParam Long characterId,
+            @RequestBody RoomSettings request, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        locationService.configureRooms(locationId, characterId, request.privacy());
+        return ResponseEntity.noContent().build();
     }
 
     /** покинуть локацию */

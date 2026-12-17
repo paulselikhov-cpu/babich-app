@@ -7,7 +7,7 @@ import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.worldMap.Building;
-import com.platform.chat.domain.worldMap.EntranceRepository;
+import com.platform.chat.domain.worldMap.BuildingRepository;
 import com.platform.chat.domain.worldMap.MapLayoutCatalog;
 import com.platform.chat.domain.worldMap.Unit;
 import com.platform.chat.domain.worldMap.UnitRepository;
@@ -31,9 +31,9 @@ import java.util.stream.Collectors;
 
 @RestController
 @RequiredArgsConstructor
-public class EntranceLocationsController {
+public class BuildingLocationsController {
     private final ChatUserService characters;
-    private final EntranceRepository entrances;
+    private final BuildingRepository buildings;
     private final UnitRepository units;
     private final LocationRepository locations;
     private final LocationUserRepository memberships;
@@ -42,32 +42,33 @@ public class EntranceLocationsController {
 
     enum Door { OPEN, CLOSED, AVAILABLE }
     record Entry(long unitId, int number, Door door, WorldMapResponse.AddressedLocation location) {}
-    record EntrancePage(String address, int number, List<Entry> entries, Integer nextCursor) {}
+    record BuildingPage(String address, List<Entry> entries, Integer nextCursor) {}
 
-    @GetMapping("/api/entrances/{entranceId}/locations")
+    @GetMapping("/api/places/{placeId}/locations")
     @Transactional(readOnly = true)
-    public EntrancePage list(
-            Principal principal, @PathVariable Long entranceId, @RequestParam Long characterId,
+    public BuildingPage list(
+            Principal principal, @PathVariable Long placeId, @RequestParam Long characterId,
             @RequestParam(defaultValue = "0") int cursor, @RequestParam(defaultValue = "20") int limit,
             @RequestParam(defaultValue = "") String q, @RequestParam(required = false) LocationType type) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         var character = characters.getChatUserById(characterId);
-        var entrance = entrances.findByIdAndPlaceCityId(entranceId, character.getCityId())
-                .filter(candidate -> candidate.getBuilding().getMode() == Building.Mode.DIRECTORY)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Подъезд не найден"));
-        var plot = catalog.plot(entrance.getPlace().getLayoutKey());
-        if (catalog.minimumLevel(plot) > entrance.getPlace().getCity().getCityLevel()) {
+        var building = buildings.findByPlaceId(placeId)
+                .filter(candidate -> character.getCityId().equals(candidate.getPlace().getCity().getId()))
+                .filter(candidate -> candidate.getMode() == Building.Mode.DIRECTORY)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Дом не найден"));
+        var plot = catalog.plot(building.getPlace().getLayoutKey());
+        if (catalog.minimumLevel(plot) > building.getPlace().getCity().getCityLevel()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
         if (cursor < 0 || limit < 1 || limit > 50 || q.length() > 100) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Некорректные параметры списка");
         }
 
-        var unitLocations = locations.findByUnitEntranceId(entranceId).stream()
+        var unitLocations = locations.findByUnitBuildingId(building.getId()).stream()
                 .collect(Collectors.toMap(location -> location.getUnit().getId(), Function.identity()));
         Set<Long> memberLocations = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
         String query = q.strip().toLowerCase(Locale.ROOT);
-        var entries = units.findByEntranceIdOrderByNumber(entranceId).stream()
+        var entries = units.findByBuildingIdOrderByNumber(building.getId()).stream()
                 .filter(unit -> unit.getNumber() > cursor)
                 .map(unit -> present(unit, unitLocations.get(unit.getId()), memberLocations))
                 .filter(Objects::nonNull)
@@ -76,7 +77,7 @@ public class EntranceLocationsController {
                 .toList();
         var page = entries.size() > limit ? entries.subList(0, limit) : entries;
         Integer next = entries.size() > limit ? page.getLast().number() : null;
-        return new EntrancePage(plot.address(), entrance.getNumber(), page, next);
+        return new BuildingPage(plot.address(), page, next);
     }
 
     private Entry present(Unit unit, Location location, Set<Long> memberLocations) {

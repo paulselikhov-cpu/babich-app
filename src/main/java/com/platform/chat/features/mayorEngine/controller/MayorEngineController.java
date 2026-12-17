@@ -1,7 +1,7 @@
 package com.platform.chat.features.mayorEngine.controller;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.features.cityNews.dto.CityNewsItem;
 import com.platform.chat.features.mayorEngine.dto.MayorEngineOverview;
@@ -24,6 +24,7 @@ import java.security.Principal;
 @RequiredArgsConstructor
 public class MayorEngineController {
 
+    private final LocationRoles roles;
     private final MayorEngineService mayorEngineService;
     private final ChatUserService chatUserService;
 
@@ -67,12 +68,12 @@ public class MayorEngineController {
 
     private ChatUser requireMayor(Long cityId, Principal principal) {
         if (principal == null) {
-            throw new AccessDeniedException("Связь с системой доступна только мэру своего города");
+            throw new AccessDeniedException("Связь с системой доступна только директору мэрии своего города");
         }
         ChatUser actor = chatUserService.getChatUserByUserNameAndCity(
                 principal.getName(), cityId);
-        if (actor.getCivicRole() != CivicRole.MAYOR) {
-            throw new AccessDeniedException("Связь с системой доступна только мэру своего города");
+        if (!roles.managesCity(actor)) {
+            throw new AccessDeniedException("Связь с системой доступна только директору мэрии своего города");
         }
         return actor;
     }

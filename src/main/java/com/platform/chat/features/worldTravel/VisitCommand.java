@@ -11,7 +11,7 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "visit_commands", uniqueConstraints = @UniqueConstraint(columnNames = {"character_id", "request_id"}))
 class VisitCommand {
-    enum Kind { ENTRANCE, LOCATION, EXIT }
+    enum Kind { LOCATION, EXIT }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

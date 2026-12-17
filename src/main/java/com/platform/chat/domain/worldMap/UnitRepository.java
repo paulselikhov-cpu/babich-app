@@ -9,13 +9,12 @@ import java.util.List;
 import java.util.Optional;
 
 public interface UnitRepository extends JpaRepository<Unit, Long> {
-    List<Unit> findByEntranceIdOrderByNumber(Long entranceId);
 
-    Optional<Unit> findByPlaceIdAndEntranceNumberAndNumber(Long placeId, int entranceNumber, int unitNumber);
+    Optional<Unit> findByPlaceIdAndNumber(Long placeId, int unitNumber);
 
     Optional<Unit> findByIdAndPlaceId(Long id, Long placeId);
 
-    List<Unit> findByEntranceBuildingIdOrderByNumber(Long buildingId);
+    List<Unit> findByBuildingIdOrderByNumber(Long buildingId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM Unit u WHERE u.id = :id AND u.place.id = :placeId")

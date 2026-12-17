@@ -12,7 +12,6 @@ import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.worldMap.MapLayoutCatalog;
 import com.platform.chat.domain.worldMap.BuildingRepository;
-import com.platform.chat.domain.worldMap.EntranceRepository;
 import com.platform.chat.domain.worldMap.Place;
 import com.platform.chat.domain.worldMap.PlaceRepository;
 import org.junit.jupiter.api.Test;
@@ -40,7 +39,7 @@ class WorldMapControllerTest {
         var mapper = new ObjectMapper();
         var catalog = new MapLayoutCatalog(mapper);
         var controller = new WorldMapController(characters, cities, places,
-                mock(BuildingRepository.class), mock(EntranceRepository.class),
+                mock(BuildingRepository.class),
                 locations, memberships, permissions, catalog, mock(JwtService.class), mapper);
         var player = mock(ChatUser.class);
         when(player.getCityId()).thenReturn(3L);
@@ -92,7 +91,7 @@ class WorldMapControllerTest {
         var permissions = mock(LocationService.class);
         var catalog = new MapLayoutCatalog(new ObjectMapper());
         var controller = new WorldMapController(characters, mock(CityRepository.class), places,
-                mock(BuildingRepository.class), mock(EntranceRepository.class),
+                mock(BuildingRepository.class),
                 locations, memberships, permissions, catalog, mock(JwtService.class), new ObjectMapper());
 
         var player = mock(ChatUser.class);

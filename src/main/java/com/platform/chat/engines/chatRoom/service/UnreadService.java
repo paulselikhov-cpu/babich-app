@@ -89,10 +89,7 @@ public class UnreadService {
         for (LocationUser member : members) {
             Long characterId = member.getCharacter().getId();
             if (characterId.equals(authorCharacterId)) continue;
-            if (room.getLocation().getType() == com.platform.chat.domain.location.enums.LocationType.SYSTEM
-                    && !Integer.valueOf(0).equals(room.getOrderIndex()) && !Boolean.TRUE.equals(member.getIsRegistered())) {
-                continue;
-            }
+
 
             // если участник прямо сейчас находится в этой же комнате — он и так видит
             // сообщение вживую через свою открытую ChatArea, бейдж ему прибавлять не нужно

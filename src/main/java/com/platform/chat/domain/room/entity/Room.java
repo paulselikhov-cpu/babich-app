@@ -29,9 +29,16 @@ public class Room {
     private Long id;
 
 
-    @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private RoomCode code = RoomCode.DEFAULT;
+    private String code = RoomCode.DEFAULT.name();
+
+    @Column(name = "is_private")
+    private Boolean isPrivate = false;
+
+    public boolean getIsPublic() {
+        return !isPrivate;
+    }
+
 
     /**
      * Локация, которой принадлежит комната.

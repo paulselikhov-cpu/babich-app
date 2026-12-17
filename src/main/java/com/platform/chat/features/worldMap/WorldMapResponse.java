@@ -10,14 +10,13 @@ record WorldMapResponse(
         Map<String, Sector> sectors, long startPlaceId
 ) {
     enum Availability { VACANT, BUILT, OPEN_SERVICE, CLOSED_SERVICE, PRIVATE, LOCKED_ZONE }
-    enum Action { CREATE, ENTER, CHOOSE_ENTRANCE, NONE }
+    enum Action { CREATE, ENTER, DIRECTORY, NONE }
 
     record Sector(String revision, List<PlaceState> places) {}
     record PlaceState(long id, String key, String address, Availability availability, Action action,
-                      AddressedLocation location, String building, List<EntranceAddress> entrances, int minimumLevel,
+                      AddressedLocation location, String building, int minimumLevel,
                       boolean canManageBuilding) {}
     record AddressedLocation(long id, String code, String title, String type) {}
-    record EntranceAddress(long id, int number) {}
-    record LocationAddress(long placeId, long locationId, Long entranceId) {}
-    record SearchAddress(String code, String title, String address, long placeId, long locationId, Long entranceId) {}
+    record LocationAddress(long placeId, long locationId) {}
+    record SearchAddress(String code, String title, String address, long placeId, long locationId) {}
 }

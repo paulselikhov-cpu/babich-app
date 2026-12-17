@@ -15,27 +15,7 @@ import java.time.LocalDateTime;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Локация — может быть как пользовательской (созданной игроком), так и системной
- * (принадлежит городу, создаётся сидером автоматически).
- *
- * Пользовательская локация:
- * - Создаётся игроком из LocationTemplate по адресу /chat/location/create
- * - Имеет владельца (owner), придуманный игроком code, invite_code, is_public
- * - {@link LocationType#DEFAULT} (или BUSINESS под будущий механизм)
- * - Пример: "Квартира Ивана", "Клуб 'Рюмочная'"
- *
- * Системная локация ({@link LocationType#SYSTEM}):
- * - Создаётся `data.sql` при инициализации города
- * - Владелец может обозначать текущего ответственного; invite_code отсутствует
- * - Её конкретный вид задаётся полем {@code code}
- *   (см. {@link com.platform.chat.domain.location.enums.SystemLocationCode})
- * - Доступна жителям города без приглашения, когда город её открыл
- * - Пример: "Мэрия" (CITY_HALL), "Площадь Ленина" (LENIN_SQUARE)
- *
- * <p>Отличие системной от пользовательской определяется полем {@link #type},
- * а не отдельным флагом {@code is_system} — флаг был удалён.</p>
- */
+/** Локация города с уникальным в пределах города кодом. */
 @Data
 @Entity
 @Table(
@@ -62,8 +42,7 @@ public class Location {
     private LocationTemplate template;
 
     /**
-     * Владелец локации: создатель пользовательской локации или текущий
-     * ответственный системной локации.
+     * Владелец локации. Делегирование директору сохраняет владельца.
      */
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
@@ -190,7 +169,7 @@ public class Location {
     private List<Room> rooms;
 
     /**
-     * Список участников локации (только для пользовательских).
+     * Список участников локации.
      */
     @JsonIgnore
     @OneToMany(mappedBy = "location", cascade = CascadeType.ALL, fetch = FetchType.LAZY)

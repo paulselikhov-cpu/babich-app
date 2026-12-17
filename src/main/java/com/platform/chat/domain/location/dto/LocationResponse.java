@@ -7,12 +7,6 @@ import com.platform.chat.domain.location.enums.LocationType;
 import lombok.Data;
 import java.time.LocalDateTime;
 
-/**
- * DTO для отдачи локации с ролью текущего пользователя.
- * Фронт должен знать роль чтобы показать правильное модальное окно:
- * OWNER → "удалить локацию"
- * MEMBER/MODERATOR → "покинуть локацию"
- */
 @Data
 public class LocationResponse {
 
@@ -37,6 +31,8 @@ public class LocationResponse {
 
     // роль текущего пользователя в этой локации
     private String memberRole;
+    private boolean director;
+    private String directorName;
 
     public static LocationResponse from(Location location, LocationUserRole role) {
         LocationResponse dto = new LocationResponse();
@@ -50,7 +46,7 @@ public class LocationResponse {
         dto.setCreatedAt(location.getCreatedAt());
         dto.setTemplateName(location.getTemplate() != null
                 ? location.getTemplate().getName() : null);
-        dto.setMemberRole(role != null ? role.name() : "MEMBER");
+        dto.setMemberRole(role != null ? role.name() : null);
         setLocationDetails(location, dto);
         return dto;
     }
@@ -64,7 +60,7 @@ public class LocationResponse {
         dto.setCode(location.getCode());
         dto.setType(location.getType());
         dto.setCreatedAt(location.getCreatedAt());
-        dto.setMemberRole("SYSTEM");
+        dto.setMemberRole(null);
         setLocationDetails(location, dto);
         return dto;
     }

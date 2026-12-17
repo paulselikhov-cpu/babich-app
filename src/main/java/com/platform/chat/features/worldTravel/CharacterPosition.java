@@ -28,8 +28,6 @@ class CharacterPosition {
     @JoinColumn(name = "journey_id", unique = true)
     private Journey journey;
 
-    private Long entranceId;
-
     private Long locationId;
 
     private Long roomId;
@@ -45,7 +43,6 @@ class CharacterPosition {
     void depart(Journey journey) {
         roomId = null;
         locationId = null;
-        entranceId = null;
         this.journey = journey;
         version++;
     }
@@ -53,11 +50,6 @@ class CharacterPosition {
     void arrive() {
         place = journey.getTarget();
         journey = null;
-        version++;
-    }
-
-    void enterCorridor(Long entranceId) {
-        this.entranceId = entranceId;
         version++;
     }
 
@@ -71,7 +63,6 @@ class CharacterPosition {
             locationId = null;
             roomId = null;
         }
-        else entranceId = null;
         version++;
     }
 

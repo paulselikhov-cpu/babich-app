@@ -1,7 +1,6 @@
 package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
@@ -42,6 +41,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -55,12 +55,13 @@ import java.util.stream.Collectors;
  * Основные сценарии:
  * 1. Пользователь выбирает шаблон → создаём локацию с базовыми комнатами
  * 2. Пользователь делится ссылкой → другой вступает по invite_code
- * 3. Владелец управляет локацией — добавляет комнаты, назначает модераторов
+ * 3. Владелец управляет локацией — добавляет комнаты, делегирует управление бизнесом
  */
 @Service
 @RequiredArgsConstructor
 public class LocationService {
 
+    private final LocationRoles roles;
     private final LocationRepository locationRepository;
     private final LocationTemplateRepository locationTemplateRepository;
     private final LocationUserRepository locationUserRepository;
@@ -152,7 +153,7 @@ public class LocationService {
                         member.getLocation().getCity().getId(), character.getCityId()))
                 .filter(member -> member.getLocation().getType() != LocationType.SYSTEM
                         || member.getLocation().isOpen())
-                .map(member -> member.getLocation().getType() == LocationType.SYSTEM
+                .map(member -> member.getLocation().getType() != LocationType.DEFAULT
                         ? resolveForView(member.getLocation(), characterId)
                         : LocationResponse.from(member.getLocation(), member.getRole()))
                 .collect(java.util.stream.Collectors.toList());
@@ -228,7 +229,7 @@ public class LocationService {
     }
 
     public boolean requiresMembership(Location location) {
-        return location.getType() != LocationType.SYSTEM && Boolean.FALSE.equals(location.getIsPublic());
+        return location.getType() == LocationType.DEFAULT && Boolean.FALSE.equals(location.getIsPublic());
     }
 
     public boolean hasAccess(Location location, Long characterId, Long cityId) {
@@ -258,63 +259,68 @@ public class LocationService {
     private void assertRoomAccess(Room room, Long characterId) {
         Location location = room.getLocation();
         assertLocationAccessible(location.getId(), characterId);
-        if (location.getType() == LocationType.SYSTEM && !isMainRoom(room)
-                && systemRole(location, requireCharacter(characterId)) == null) {
-            throw new AccessDeniedException("Комната доступна только сотрудникам локации");
+        if (room.getIsPrivate() && roles.role(location, characterId) == null) {
+            throw new AccessDeniedException("Комната доступна только участникам локации");
         }
-    }
-
-    private boolean isMainRoom(Room room) {
-        return Integer.valueOf(0).equals(room.getOrderIndex()) && Boolean.FALSE.equals(room.getIsCustom())
-                && mainRoom(room.getLocation().getId()).map(main -> main.getId().equals(room.getId())).orElse(false);
-    }
-
-    private Optional<Room> mainRoom(Long locationId) {
-        return roomRepository.findFirstByLocationIdAndOrderIndexAndIsCustomFalseOrderByIdAsc(locationId, 0);
     }
 
     @Transactional(readOnly = true)
     public List<Room> visibleRooms(Long locationId, Long characterId) {
         Location location = accessibleLocation(locationId, characterId);
-        if (location.getType() == LocationType.SYSTEM && systemRole(location, requireCharacter(characterId)) == null) {
-            return mainRoom(locationId).stream().toList();
-        }
-        return roomRepository.findByLocationIdOrderByOrderIndex(locationId);
+        var rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
+        if (location.getType() == LocationType.DEFAULT || roles.role(location, characterId) != null) return rooms;
+        return rooms.stream().filter(Room::getIsPublic).toList();
+    }
+
+    private Location lockManaged(Long locationId, Long actorId) {
+        Location location = locationRepository.lockById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        assertSameCity(location, requireCharacter(actorId));
+        requireOpenSystemLocation(location);
+        if (location.getType() == LocationType.DEFAULT) throw new AccessDeniedException("Недоступно для жилья");
+        return location;
+    }
+
+    private ChatUser byName(Location location, String name) {
+        return chatUserRepository.findByCityIdAndCharacterName(location.getCity().getId(), name.strip())
+                .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден в городе"));
+    }
+
+    @Transactional
+    public void setDirector(Long locationId, Long actorId, String name) {
+        Location location = lockManaged(locationId, actorId);
+        roles.delegateTo(location, actorId, name == null ? null : byName(location, name));
     }
 
     @Transactional
     public void setEmployee(Long locationId, Long actorId, String name, boolean employed) {
-        Location location = locationRepository.findById(locationId)
-                .orElseThrow(() -> new LocationNotFoundException(locationId));
-        ChatUser actor = requireCharacter(actorId);
-        assertSameCity(location, actor);
-        requireOpenSystemLocation(location);
-        if (location.getType() != LocationType.SYSTEM || systemRole(location, actor) != LocationUserRole.OWNER) {
-            throw new AccessDeniedException("Сотрудников назначает владелец системной локации");
+        Location location = lockManaged(locationId, actorId);
+        if (!roles.isDirector(location, actorId)) throw new AccessDeniedException("Только для директора");
+        ChatUser target = byName(location, name);
+        var current = locationUserRepository.findByLocationIdAndCharacterId(locationId, target.getId());
+        if (current.isPresent() && current.get().getRole() != LocationUserRole.EMPLOYEE) {
+            throw new IllegalArgumentException("Нельзя изменить должность владельца или директора");
         }
-        ChatUser target = chatUserRepository.findByCityIdAndCharacterName(actor.getCityId(), name.strip())
-                .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден в городе"));
-        if (actorId.equals(target.getId())) throw new IllegalArgumentException("Уже владелец локации");
-        if (employed) {
-            findOrCreateMembership(location, target).setIsRegistered(true);
-        } else {
-            locationUserRepository.findByLocationIdAndCharacterId(locationId, target.getId())
-                    .filter(member -> Boolean.TRUE.equals(member.getIsRegistered()))
-                    .ifPresent(member -> {
-                        locationUserRepository.delete(member);
-                        events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, target.getId()));
-                    });
-        }
+        if (employed) roles.grant(location, target, LocationUserRole.EMPLOYEE);
+        else current.ifPresent(member -> roles.revoke(location, member));
     }
 
-    private LocationUserRole systemRole(Location location, ChatUser actor) {
-        if ((location.getOwner() != null && actor.getId().equals(location.getOwner().getId()))
-                || (SystemLocationCode.CITY_HALL.equals(location.getCode()) && actor.getCivicRole() == CivicRole.MAYOR)) {
-            return LocationUserRole.OWNER;
+    @Transactional
+    public void configureRooms(Long locationId, Long actorId, Map<Long, Boolean> privacy) {
+        Location location = lockManaged(locationId, actorId);
+        if (!roles.isDirector(location, actorId) && roles.role(location, actorId) != LocationUserRole.OWNER) {
+            throw new AccessDeniedException("Настройки доступны владельцу и директору");
         }
-        return locationUserRepository.findByLocationIdAndCharacterId(location.getId(), actor.getId())
-                .filter(user -> Boolean.TRUE.equals(user.getIsRegistered()))
-                .map(user -> LocationUserRole.MEMBER).orElse(null);
+        var rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
+        if (privacy == null || privacy.size() != rooms.size()
+                || rooms.stream().anyMatch(room -> privacy.get(room.getId()) == null)) {
+            throw new IllegalArgumentException("Укажите доступ для каждой комнаты");
+        }
+        for (Room room : rooms) {
+            boolean hidden = privacy.get(room.getId());
+            if (hidden && room.getIsPublic()) events.publishEvent(new LocationVisitPolicy.RoomClosed(locationId, room.getId()));
+            room.setIsPrivate(hidden);
+        }
     }
 
     @Transactional(readOnly = true)
@@ -380,10 +386,16 @@ public class LocationService {
         ChatUser character = requireCharacter(characterId);
         assertSameCity(location, character);
 
-        // системная локация — доступ всем жителям без членства
-        if (location.getType() == LocationType.SYSTEM) {
-            var role = systemRole(location, character);
-            return role == null ? LocationResponse.fromEntity(location) : LocationResponse.from(location, role);
+        if (location.getType() != LocationType.DEFAULT) {
+            var role = roles.role(location, characterId);
+            if (role == null && requiresMembership(location)) throw new AccessDeniedException("Нет доступа к локации");
+            var dto = role == null ? LocationResponse.fromEntity(location) : LocationResponse.from(location, role);
+            if (role == LocationUserRole.OWNER || role == LocationUserRole.DIRECTOR) {
+                var delegate = roles.delegate(location);
+                dto.setDirector(role == LocationUserRole.DIRECTOR || delegate.isEmpty());
+                dto.setDirectorName(delegate.map(m -> m.getCharacter().getCharacterName()).orElse(character.getCharacterName()));
+            }
+            return dto;
         }
 
         // публичная локация — доступ всем
@@ -446,8 +458,8 @@ public class LocationService {
                                    String name,
                                    String description,
                                    Boolean isPublic,
-                                   LocationType type) {
-        return createLocation(new Creation(templateId, characterId, code, name, description, isPublic, type),
+                                   LocationType type, java.util.Map<Long, String> roomCodes) {
+        return createLocation(new Creation(templateId, characterId, code, name, description, isPublic, type, roomCodes),
                 placeId, unit);
     }
 
@@ -460,19 +472,14 @@ public class LocationService {
         var existing = locationRepository.findByCityIdAndCode(character.getCityId(), code);
         if (existing.isPresent()) return existing.get();
         if (buildingRepository.findByPlaceId(place.getId()).isPresent()) {
-            var unit = unitRepository.findByPlaceIdAndEntranceNumberAndNumber(place.getId(), 1, 1)
+            var unit = unitRepository.findByPlaceIdAndNumber(place.getId(), 1)
                     .orElseThrow(() -> new IllegalStateException("Development home unit is missing"));
             return createLocation(new Creation(templateId, characterId, code, code, description, false, LocationType.DEFAULT),
                     place.getId(), unit);
         }
-        List<Unit> slots = buildingService.createDirectory(place, characterId, 9, 2, 3, true);
-        var home = createLocation(new Creation(templateId, characterId, code, code, description, false, LocationType.DEFAULT),
+        List<Unit> slots = buildingService.createDirectory(place, characterId, 9, 6, true);
+        return createLocation(new Creation(templateId, characterId, code, code, description, false, LocationType.DEFAULT),
                 place.getId(), slots.get(0));
-        createLocation(new Creation(templateId, characterId, "AURORA_COMMON", "Соседская гостиная", null, true, LocationType.DEFAULT),
-                place.getId(), slots.get(1));
-        createLocation(new Creation(templateId, characterId, "AURORA_CAFE", "Кафе «Аврора»", null, true, LocationType.BUSINESS),
-                place.getId(), slots.get(3));
-        return home;
     }
 
     @Transactional
@@ -482,14 +489,19 @@ public class LocationService {
         if (locationRepository.existsByCityIdAndCode(character.getCityId(), code)) return;
         Place place = placeRepository.findByCityIdAndLayoutKey(character.getCityId(), mapLayout.layout().homeKey())
                 .orElseThrow(() -> new IllegalStateException("Development house plot is missing"));
-        var unit = unitRepository.findByPlaceIdAndEntranceNumberAndNumber(place.getId(), 2, 2)
+        var unit = unitRepository.findByPlaceIdAndNumber(place.getId(), 2)
                 .orElseThrow(() -> new IllegalStateException("Development neighbor unit is missing"));
         createLocation(new Creation(templateId, characterId, code, "Квартира Лены", null, false, LocationType.DEFAULT),
                 place.getId(), unit);
     }
 
     private record Creation(Long templateId, Long characterId, String code, String name, String description,
-                            Boolean isPublic, LocationType type) {}
+                            Boolean isPublic, LocationType type, java.util.Map<Long, String> roomCodes) {
+        Creation(Long templateId, Long characterId, String code, String name, String description,
+                 Boolean isPublic, LocationType type) {
+            this(templateId, characterId, code, name, description, isPublic, type, null);
+        }
+    }
 
     private Location createLocation(Creation request, Long placeId, Unit reservedUnit) {
         Long templateId = request.templateId();
@@ -553,10 +565,10 @@ public class LocationService {
         location.setCode(normalizedCode);
         location.setName(request.name());
         location.setDescription(request.description());
-        location.setIsPublic(request.isPublic());
+        location.setIsPublic(request.type() == LocationType.BUSINESS || Boolean.TRUE.equals(request.isPublic()));
         location.setType(request.type());
         location.setWallet(Wallet.locationWallet());
-        location.setInviteCode(generateUniqueInviteCode());
+        if (request.type() == LocationType.DEFAULT) location.setInviteCode(generateUniqueInviteCode());
 
         Location savedLocation = locationRepository.save(location);
 
@@ -568,7 +580,17 @@ public class LocationService {
         // шаг 5: копируем базовые комнаты из шаблона
         // каждая TemplateRoom → новая Room в этой локации
         if (template.getTemplateRooms() != null) {
-            template.getTemplateRooms().forEach(templateRoom -> {
+            var codes = new java.util.HashSet<String>();
+            if (request.roomCodes() != null && (request.type() != LocationType.BUSINESS ||
+                    !template.getTemplateRooms().stream().map(r -> r.getId()).collect(java.util.stream.Collectors.toSet())
+                            .equals(request.roomCodes().keySet()))) {
+                throw new IllegalArgumentException("Проверьте список комнат");
+            }
+            var templateRooms = template.getTemplateRooms().stream()
+                    .sorted(java.util.Comparator.comparingInt(r -> r.getOrderIndex()))
+                    .toList();
+            for (int index = 0; index < templateRooms.size(); index++) {
+                var templateRoom = templateRooms.get(index);
                 Room room = new Room();
                 room.setLocation(savedLocation);
                 room.setName(templateRoom.getName());
@@ -576,8 +598,16 @@ public class LocationService {
                 room.setOrderIndex(templateRoom.getOrderIndex());
                 room.setIsCustom(false);   // базовая комната из шаблона
                 room.setStoreHistory(true); // по умолчанию храним историю
+                if (request.type() == LocationType.BUSINESS) {
+                    String code = request.roomCodes() == null ? "ROOM_" + templateRoom.getId()
+                            : request.roomCodes().get(templateRoom.getId());
+                    code = normalizeRoomCode(code);
+                    if (!codes.add(code)) throw new IllegalArgumentException("Коды комнат должны быть уникальными");
+                    room.setCode(code);
+                    room.setIsPrivate(index > 0);
+                }
                 roomRepository.save(room);
-            });
+            }
         }
 
         // шаг 6: добавляем создателя как OWNER
@@ -585,7 +615,6 @@ public class LocationService {
         ownerMember.setLocation(savedLocation);
         ownerMember.setCharacter(character);
         ownerMember.setRole(LocationUserRole.OWNER);
-        ownerMember.setIsRegistered(true); // владелец всегда "прописан"
         locationUserRepository.save(ownerMember);
 
         return savedLocation;
@@ -628,6 +657,7 @@ public class LocationService {
     }
 
     private LocationUser findOrCreateMembership(Location location, ChatUser character) {
+        if (location.getType() != LocationType.DEFAULT) throw new AccessDeniedException("Только по назначению директора");
         Optional<LocationUser> existing = locationUserRepository
                 .findByLocationIdAndCharacterId(location.getId(), character.getId());
 
@@ -638,8 +668,7 @@ public class LocationService {
         LocationUser member = new LocationUser();
         member.setLocation(location);
         member.setCharacter(character);
-        member.setRole(LocationUserRole.MEMBER);
-        member.setIsRegistered(false);
+        member.setRole(LocationUserRole.ROOMMATE);
 
         return locationUserRepository.save(member);
     }
@@ -703,6 +732,10 @@ public class LocationService {
         room.setLocation(location);
         room.setName(roomName);
         room.setDescription(roomDescription);
+        if (location.getType() != LocationType.DEFAULT) {
+            room.setCode("ROOM_" + java.util.UUID.randomUUID().toString().replace("-", "").toUpperCase(java.util.Locale.ROOT));
+            room.setIsPrivate(true);
+        }
         room.setIsCustom(true);   // помечаем что добавлена вручную
         room.setStoreHistory(true);
         room.setOrderIndex((int) roomCount + 1);
@@ -710,46 +743,12 @@ public class LocationService {
         return roomRepository.save(room);
     }
 
-    /**
-     * Назначить модератора ("прописать") в локации.
-     * Только владелец может назначать модераторов.
-     */
-    @Transactional
-    public LocationUser appointModerator(Long locationId,
-                                           Long ownerId,
-                                           Long targetCharacterId) {
-        Location location = locationRepository.findById(locationId)
-                .orElseThrow(() -> new LocationNotFoundException(locationId));
-        ChatUser owner = requireCharacter(ownerId);
-        ChatUser target = requireCharacter(targetCharacterId);
-        assertSameCity(location, owner);
-        assertSameCity(location, target);
-
-        // проверяем что это владелец
-        LocationUser ownerMember = locationUserRepository
-                .findByLocationIdAndCharacterId(locationId, ownerId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Вы не состоите в этой локации"
-                ));
-
-        if (ownerMember.getRole() != LocationUserRole.OWNER) {
-            throw new RuntimeException(
-                    "Только владелец может назначать модераторов"
-            );
+    static String normalizeRoomCode(String value) {
+        String code = value == null ? "" : value.strip().toUpperCase(java.util.Locale.ROOT);
+        if (!code.matches("[A-Z0-9_]{1,50}") || "DEFAULT".equals(code)) {
+            throw new IllegalArgumentException("Код комнаты: A–Z, 0–9 и _, до 50 символов, кроме DEFAULT");
         }
-
-        // находим целевого участника
-        LocationUser targetMember = locationUserRepository
-                .findByLocationIdAndCharacterId(locationId, targetCharacterId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Персонаж не состоит в этой локации"
-                ));
-
-        // "прописываем" — назначаем модератором
-        targetMember.setRole(LocationUserRole.MODERATOR);
-        targetMember.setIsRegistered(true);
-
-        return locationUserRepository.save(targetMember);
+        return code;
     }
 
     /**
@@ -791,7 +790,7 @@ public class LocationService {
     }
 
     /**
-     * Покинуть локацию (для участника/модератора).
+     * Покинуть локацию (для участника).
      */
     @Transactional
     public void leaveLocation(Long locationId, Long characterId) {
@@ -805,7 +804,7 @@ public class LocationService {
         }
 
         locationUserRepository.delete(member);
-        if (member.getLocation().getType() == LocationType.SYSTEM || requiresMembership(member.getLocation())) {
+        if (member.getLocation().getType() != LocationType.DEFAULT || requiresMembership(member.getLocation())) {
             events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, characterId));
             mapChanges.changed(member.getLocation().getCity().getId());
         }
@@ -822,7 +821,7 @@ public class LocationService {
                 .findByLocationIdAndCharacterId(locationId, characterId)
                 .orElseThrow(() -> new RuntimeException("Вы не состоите в этой локации"));
 
-        if (member.getRole() != LocationUserRole.OWNER) {
+        if (member.getLocation().getType() == LocationType.SYSTEM || member.getRole() != LocationUserRole.OWNER) {
             throw new RuntimeException("Только владелец может удалить локацию");
         }
 
@@ -856,7 +855,7 @@ public class LocationService {
 
         // 6. Удаляем саму локацию
         Unit unit = member.getLocation().getUnit();
-        Building building = unit == null ? null : unit.getEntrance().getBuilding();
+        Building building = unit == null ? null : unit.getBuilding();
         locationRepository.deleteById(locationId);
         events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, null));
         mapChanges.changed(member.getLocation().getCity().getId());

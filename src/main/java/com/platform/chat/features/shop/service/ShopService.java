@@ -2,7 +2,7 @@ package com.platform.chat.features.shop.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.ChatRole;
-import com.platform.chat.domain.chatUser.enums.CivicRole;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.city.entity.CitySettings;
@@ -57,6 +57,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 public class ShopService {
+    private final LocationRoles roles;
     private final LocationRepository locationRepository;
     private final ChatUserRepository chatUserRepository;
     private final EnergyService energyService;
@@ -380,12 +381,9 @@ public class ShopService {
     }
 
     private void requireShopManager(Location shop, ChatUser character) {
-        boolean currentMayor = character.getCivicRole() == CivicRole.MAYOR;
-        boolean owner = shop.getOwner() != null
-                && Objects.equals(shop.getOwner().getId(), character.getId());
         if (!shop.getCity().getId().equals(character.getCityId())
-                || !(currentMayor || owner)) {
-            throw new AccessDeniedException("Управлять магазином может только мэр или владелец");
+                || !roles.isDirector(shop, character.getId())) {
+            throw new AccessDeniedException("Управлять магазином может только директор");
         }
     }
 

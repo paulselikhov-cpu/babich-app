@@ -10,6 +10,7 @@ import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.exception.LocationNotFoundException;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
+import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationTemplateRepository;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
@@ -26,6 +27,7 @@ import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Optional;
 import java.util.List;
+import java.util.Map;
 import com.platform.chat.domain.room.entity.Room;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -61,11 +63,54 @@ class LocationServiceCityIsolationTest {
     @Mock
     private WalletRepository walletRepository;
 
+    @Mock private org.springframework.context.ApplicationEventPublisher events;
+    @Mock private LocationRoles roles;
+
+    @Test
+    void configuresPrivacyForEveryRoomAndPublishesNewClosures() {
+        Location business = locationInCity(20L, 1L, true);
+        business.setType(LocationType.BUSINESS);
+        when(locationRepository.lockById(20L)).thenReturn(Optional.of(business));
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(characterInCity(10L, 1L)));
+        when(roles.isDirector(business, 10L)).thenReturn(true);
+        Room first = new Room();
+        first.setId(31L);
+        Room second = new Room();
+        second.setId(32L);
+        when(roomRepository.findByLocationIdOrderByOrderIndex(20L)).thenReturn(List.of(first, second));
+        assertThatThrownBy(() -> locationService.configureRooms(20L, 10L, Map.of(31L, true, 33L, false)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(first.getIsPublic()).isTrue();
+        locationService.configureRooms(20L, 10L, Map.of(31L, true, 32L, false));
+        assertThat(first.getIsPrivate()).isTrue();
+        assertThat(second.getIsPublic()).isTrue();
+        locationService.configureRooms(20L, 10L, Map.of(31L, true, 32L, false));
+        verify(events).publishEvent(new LocationVisitPolicy.RoomClosed(20L, 31L));
+        locationService.configureRooms(20L, 10L, Map.of(31L, false, 32L, true));
+        assertThat(first.getIsPublic()).isTrue();
+        assertThat(second.getIsPrivate()).isTrue();
+    }
+
+    @Test
+    void residentialRoomsCannotBeConfigured() {
+        when(locationRepository.lockById(20L)).thenReturn(Optional.of(locationInCity(20L, 1L, true)));
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(characterInCity(10L, 1L)));
+        assertThatThrownBy(() -> locationService.configureRooms(20L, 10L, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void normalizeBusinessCode() {
+        assertThat(LocationService.normalizeRoomCode(" sales_1 ")).isEqualTo("SALES_1");
+        for (String code : List.of("default", " ", "bad code", "a".repeat(51))) {
+            assertThatThrownBy(() -> LocationService.normalizeRoomCode(code)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
     @InjectMocks
     private LocationService locationService;
 
     @Test
-    void systemRoomsArePrivateExceptForTheMainRoom() {
+    void onlyStaffCanAccessPrivateSystemRooms() {
         ChatUser actor = characterInCity(10L, 1L);
         Location shop = locationInCity(20L, 1L, true);
         shop.setType(LocationType.SYSTEM);
@@ -79,7 +124,7 @@ class LocationServiceCityIsolationTest {
         staff.setOrderIndex(1);
         when(chatUserRepository.findById(10L)).thenReturn(Optional.of(actor));
         when(locationRepository.findById(20L)).thenReturn(Optional.of(shop));
-        when(roomRepository.findFirstByLocationIdAndOrderIndexAndIsCustomFalseOrderByIdAsc(20L, 0)).thenReturn(Optional.of(sales));
+        staff.setIsPrivate(true);
         when(roomRepository.findById(29L)).thenReturn(Optional.of(sales));
         locationService.assertRoomAccessible(29L, 10L);
         when(roomRepository.findById(30L)).thenReturn(Optional.of(staff));
@@ -89,32 +134,29 @@ class LocationServiceCityIsolationTest {
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> locationService.assertRoomBelongsToLocation(30L, 20L, 10L))
                 .isInstanceOf(AccessDeniedException.class);
-        LocationUser employee = new LocationUser();
-        employee.setIsRegistered(true);
-        when(locationUserRepository.findByLocationIdAndCharacterId(20L, 10L)).thenReturn(Optional.of(employee));
+        when(roles.role(shop, 10L)).thenReturn(LocationUserRole.EMPLOYEE);
         assertThat(locationService.visibleRooms(20L, 10L)).containsExactly(sales, staff);
         shop.setOwner(actor);
         locationService.assertRoomAccessible(30L, 10L);
     }
 
     @Test
-    void onlyOwnerRegistersASameCityEmployee() {
+    void onlyDirectorRegistersASameCityEmployee() {
         ChatUser owner = characterInCity(10L, 1L);
         ChatUser employee = characterInCity(11L, 1L);
         Location shop = locationInCity(20L, 1L, true);
         shop.setType(LocationType.SYSTEM);
         shop.setOwner(owner);
         shop.setOpen(true);
-        when(locationRepository.findById(20L)).thenReturn(Optional.of(shop));
+        when(locationRepository.lockById(20L)).thenReturn(Optional.of(shop));
         when(chatUserRepository.findById(11L)).thenReturn(Optional.of(employee));
         assertThatThrownBy(() -> locationService.setEmployee(20L, 11L, "Ира", true))
                 .isInstanceOf(AccessDeniedException.class);
         when(chatUserRepository.findById(10L)).thenReturn(Optional.of(owner));
         when(chatUserRepository.findByCityIdAndCharacterName(1L, "Ира")).thenReturn(Optional.of(employee));
-        LocationUser registration = new LocationUser();
-        when(locationUserRepository.save(any(LocationUser.class))).thenReturn(registration);
+        when(roles.isDirector(shop, 10L)).thenReturn(true);
         locationService.setEmployee(20L, 10L, " Ира ", true);
-        assertThat(registration.getIsRegistered()).isTrue();
+        org.mockito.Mockito.verify(roles).grant(shop, employee, LocationUserRole.EMPLOYEE);
     }
 
     @Test
@@ -178,7 +220,7 @@ class LocationServiceCityIsolationTest {
         when(locationUserRepository.save(any(LocationUser.class))).thenAnswer(call -> call.getArgument(0));
 
         LocationUser membership = locationService.joinPublicLocation(20L, 10L);
-        assertThat(membership.getRole()).isEqualTo(LocationUserRole.MEMBER);
+        assertThat(membership.getRole()).isEqualTo(LocationUserRole.ROOMMATE);
         assertThat(membership.getCharacter()).isSameAs(character);
         assertThat(membership.getLocation()).isSameAs(location);
         when(locationUserRepository.findByLocationIdAndCharacterId(20L, 10L)).thenReturn(Optional.of(membership));
@@ -214,7 +256,7 @@ class LocationServiceCityIsolationTest {
 
         LocationUser membership = locationService.joinByInviteCode("invite", 10L);
         assertThat(membership.getLocation()).isSameAs(location);
-        assertThat(membership.getRole()).isEqualTo(LocationUserRole.MEMBER);
+        assertThat(membership.getRole()).isEqualTo(LocationUserRole.ROOMMATE);
     }
 
     private ChatUser characterInCity(Long id, Long cityId) {

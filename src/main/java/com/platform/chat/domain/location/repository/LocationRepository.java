@@ -17,6 +17,10 @@ import java.util.Optional;
 @Repository
 public interface LocationRepository extends JpaRepository<Location, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select l from Location l where l.id = :id")
+    Optional<Location> lockById(@Param("id") Long id);
+
     // все публичные пользовательские локации — показываем в общем списке
     List<Location> findByIsPublicTrue();
 
@@ -52,7 +56,7 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @EntityGraph(attributePaths = "template")
     List<Location> findByPlaceId(Long placeId);
 
-    List<Location> findByUnitEntranceId(Long entranceId);
+    List<Location> findByUnitBuildingId(Long buildingId);
 
     boolean existsByUnitId(Long unitId);
 

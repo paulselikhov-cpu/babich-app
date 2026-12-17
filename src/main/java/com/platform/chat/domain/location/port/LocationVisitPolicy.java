@@ -8,8 +8,9 @@ public interface LocationVisitPolicy {
     boolean canDeliverRoom(Long characterId, Long roomId, long visitVersion);
     boolean canDeliverLocation(Long characterId, Long locationId);
     VisitSnapshot currentVisit(Long characterId);
-    void requirePurchasePosition(Long characterId, Long placeId, Long entranceId);
+    void requirePurchasePosition(Long characterId, Long placeId);
 
+    record RoomClosed(Long locationId, Long roomId) {}
     record AccessRevoked(Long locationId, Long characterId) {}
     record VisitChanged(Long characterId) {}
     record VisitSnapshot(Long locationId, Long roomId, long visitVersion) {}
