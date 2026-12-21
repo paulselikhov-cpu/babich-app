@@ -35,6 +35,13 @@ class SocialController {
         return social.friends(principal.getName(), characterId, q, cursor);
     }
 
+    @PostMapping("/api/locations/{locationId}/members/friends/{targetId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void addFriendToLocation(@PathVariable long locationId, @PathVariable long targetId,
+                             @RequestParam long characterId, Principal principal) {
+        social.addFriendToLocation(principal.getName(), characterId, locationId, targetId);
+    }
+
     @GetMapping("/api/locations/{locationId}/visitors")
     SocialService.Visitors visitors(@PathVariable long locationId,
             @RequestParam(defaultValue = "false") boolean friendsOnly, @RequestParam long characterId,

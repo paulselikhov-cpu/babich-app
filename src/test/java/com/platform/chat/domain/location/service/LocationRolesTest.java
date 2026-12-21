@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 
+import com.platform.chat.domain.location.dto.LocationTeam;
+import java.util.List;
 import java.util.Optional;
 
 import static com.platform.chat.domain.location.enums.LocationUserRole.*;
@@ -17,6 +19,41 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class LocationRolesTest {
+    @Test
+    void teamEditsProtectOwnershipAndRestrictDelegation() {
+        var members = mock(LocationUserRepository.class);
+        var events = mock(ApplicationEventPublisher.class);
+        var roles = new LocationRoles(members, mock(LocationRepository.class), events);
+        var location = new Location();
+        location.setId(3L);
+        location.setType(LocationType.BUSINESS);
+        var target = new ChatUser();
+        target.setId(2L);
+        var actor = new LocationUser();
+        actor.setRole(DIRECTOR);
+        when(members.findByLocationIdAndCharacterId(3L, 1L)).thenReturn(Optional.of(actor));
+        var promote = new LocationTeam(List.of(new LocationTeam.Change(null, "Alex", null, LocationTeam.Assignment.DIRECTOR)));
+        assertThatThrownBy(() -> roles.updateTeam(location, 1L, promote, name -> target))
+                .isInstanceOf(AccessDeniedException.class);
+        var add = new LocationTeam(List.of(new LocationTeam.Change(null, "Alex", null, LocationTeam.Assignment.EMPLOYEE)));
+        roles.updateTeam(location, 1L, add, name -> target);
+        var saved = org.mockito.ArgumentCaptor.forClass(LocationUser.class);
+        verify(members).save(saved.capture());
+        var row = saved.getValue();
+        assertThat(row.getRole()).isEqualTo(EMPLOYEE);
+        when(members.findByLocationIdAndCharacterId(3L, 2L)).thenReturn(Optional.of(row));
+        assertThatThrownBy(() -> roles.updateTeam(location, 1L, add, name -> target))
+                .isInstanceOf(IllegalArgumentException.class);
+        var remove = new LocationTeam(List.of(new LocationTeam.Change(2L, "Alex", EMPLOYEE, LocationTeam.Assignment.REMOVE)));
+        roles.updateTeam(location, 1L, remove, name -> target);
+        verify(members).delete(row);
+        verify(events).publishEvent(new com.platform.chat.domain.location.port.LocationVisitPolicy.AccessRevoked(3L, 2L));
+        row.setRole(OWNER);
+        var forbidden = new LocationTeam(List.of(new LocationTeam.Change(2L, "Alex", OWNER, LocationTeam.Assignment.REMOVE)));
+        assertThatThrownBy(() -> roles.updateTeam(location, 1L, forbidden, name -> target))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+
     @Test
     void delegationPreservesOwnershipAndReturnsControlAfterDismissal() {
         var members = mock(LocationUserRepository.class);

@@ -35,6 +35,15 @@ public interface LocationUserRepository extends JpaRepository<LocationUser, Long
             Long characterId
     );
 
+    @EntityGraph(attributePaths = "character")
+    @Query("""
+            SELECT m FROM LocationUser m WHERE m.location.id = :locationId
+            AND (:search = '' OR LOCATE(LOWER(:search), LOWER(m.character.characterName)) > 0)
+            ORDER BY CASE WHEN m.role = OWNER THEN 0 WHEN m.role = DIRECTOR THEN 1 ELSE 2 END, m.id
+            """)
+    org.springframework.data.domain.Slice<LocationUser> team(@Param("locationId") Long locationId,
+            @Param("search") String search, Pageable pageable);
+
     // все участники конкретной локации
     @EntityGraph(attributePaths = {"character"})
     List<LocationUser> findByLocationId(Long locationId);

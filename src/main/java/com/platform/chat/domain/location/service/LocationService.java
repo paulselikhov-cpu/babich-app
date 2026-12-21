@@ -3,6 +3,9 @@ package com.platform.chat.domain.location.service;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.dto.LocationResponse;
+import com.platform.chat.domain.location.dto.LocationTeam;
+import com.platform.chat.domain.location.dto.LocationUsersPagedResponse;
+import org.springframework.data.domain.PageRequest;
 import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
@@ -268,7 +271,7 @@ public class LocationService {
     public List<Room> visibleRooms(Long locationId, Long characterId) {
         Location location = accessibleLocation(locationId, characterId);
         var rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
-        if (location.getType() == LocationType.DEFAULT || roles.role(location, characterId) != null) return rooms;
+        if (roles.role(location, characterId) != null) return rooms;
         return rooms.stream().filter(Room::getIsPublic).toList();
     }
 
@@ -277,6 +280,11 @@ public class LocationService {
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
         assertSameCity(location, requireCharacter(actorId));
         requireOpenSystemLocation(location);
+        return location;
+    }
+
+    private Location lockWorkplace(Long locationId, Long actorId) {
+        Location location = lockManaged(locationId, actorId);
         if (location.getType() == LocationType.DEFAULT) throw new AccessDeniedException("Недоступно для жилья");
         return location;
     }
@@ -286,15 +294,51 @@ public class LocationService {
                 .orElseThrow(() -> new IllegalArgumentException("Персонаж не найден в городе"));
     }
 
+    @Transactional(readOnly = true)
+    public LocationUsersPagedResponse<LocationTeam.Member> team(Long locationId, Long actorId, int page, String search) {
+        Location location = accessibleLocation(locationId, actorId);
+        if (roles.role(location, actorId) == null) {
+            throw new AccessDeniedException("Только для участников локации");
+        }
+        var rows = locationUserRepository.team(locationId, search.strip(), PageRequest.of(page, 40));
+        var items = rows.stream().map(row -> new LocationTeam.Member(row.getCharacter().getId(),
+                row.getCharacter().getCharacterName(), row.getRole())).toList();
+        return new LocationUsersPagedResponse<>(items, rows.hasNext());
+    }
+
+    @Transactional
+    public void updateTeam(Long locationId, Long actorId, LocationTeam request) {
+        Location location = lockWorkplace(locationId, actorId);
+        roles.updateTeam(location, actorId, request, name -> byName(location, name));
+    }
+
+    @Transactional
+    public void addMember(Long locationId, Long actorId, ChatUser target) {
+        Location location = lockManaged(locationId, actorId);
+        assertSameCity(location, target);
+        if (location.getType() == LocationType.DEFAULT) {
+            if (roles.role(location, actorId) != LocationUserRole.OWNER) {
+                throw new AccessDeniedException("Только владелец добавляет жильцов");
+            }
+            findOrCreateMembership(location, target);
+        } else {
+            if (!roles.isDirector(location, actorId)) {
+                throw new AccessDeniedException("Только действующий директор добавляет сотрудников");
+            }
+            var current = roles.role(location, target.getId());
+            if (current == null) roles.grant(location, target, LocationUserRole.EMPLOYEE);
+        }
+    }
+
     @Transactional
     public void setDirector(Long locationId, Long actorId, String name) {
-        Location location = lockManaged(locationId, actorId);
+        Location location = lockWorkplace(locationId, actorId);
         roles.delegateTo(location, actorId, name == null ? null : byName(location, name));
     }
 
     @Transactional
     public void setEmployee(Long locationId, Long actorId, String name, boolean employed) {
-        Location location = lockManaged(locationId, actorId);
+        Location location = lockWorkplace(locationId, actorId);
         if (!roles.isDirector(location, actorId)) throw new AccessDeniedException("Только для директора");
         ChatUser target = byName(location, name);
         var current = locationUserRepository.findByLocationIdAndCharacterId(locationId, target.getId());

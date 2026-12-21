@@ -92,11 +92,19 @@ class LocationServiceCityIsolationTest {
     }
 
     @Test
-    void residentialRoomsCannotBeConfigured() {
-        when(locationRepository.lockById(20L)).thenReturn(Optional.of(locationInCity(20L, 1L, true)));
+    void onlyTheOwnerMayConfigureResidentialRooms() {
+        var home = locationInCity(20L, 1L, true);
+        when(locationRepository.lockById(20L)).thenReturn(Optional.of(home));
         when(chatUserRepository.findById(10L)).thenReturn(Optional.of(characterInCity(10L, 1L)));
         assertThatThrownBy(() -> locationService.configureRooms(20L, 10L, Map.of()))
                 .isInstanceOf(AccessDeniedException.class);
+
+        when(roles.role(home, 10L)).thenReturn(LocationUserRole.OWNER);
+        var room = new Room();
+        room.setId(31L);
+        when(roomRepository.findByLocationIdOrderByOrderIndex(20L)).thenReturn(List.of(room));
+        locationService.configureRooms(20L, 10L, Map.of(31L, true));
+        assertThat(room.getIsPrivate()).isTrue();
     }
 
     @Test

@@ -127,6 +127,16 @@ public class SocialService {
         return contacts.isEmpty() ? Set.of() : friendships.acceptedAmong(viewer, contacts);
     }
 
+    @Transactional
+    public void addFriendToLocation(String username, long viewer, long locationId, long target) {
+        characterService.assertCharacterOwnedBy(username, viewer);
+        if (viewer == target) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите друга");
+        visits.requireLocation(viewer, locationId);
+        LockedPair locked = lockAcceptedPair(viewer, target);
+        ChatUser friend = locked.first().getId().equals(target) ? locked.first() : locked.second();
+        access.addMember(locationId, viewer, friend);
+    }
+
     private LockedPair lockPair(Pair pair) {
         ChatUser first = lockCharacter(pair.first());
         ChatUser second = lockCharacter(pair.second());

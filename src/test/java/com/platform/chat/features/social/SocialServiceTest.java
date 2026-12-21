@@ -89,6 +89,25 @@ class SocialServiceTest {
     }
 
     @Test
+    void addingToLocationRequiresAcceptedFriendshipAndCurrentVisit() {
+        var friend = character(5L, 1L);
+        var viewer = character(9L, 1L);
+        var relationship = new Friendship(friend, viewer, 5);
+        when(relationships.findByFirstIdAndSecondId(5, 9)).thenReturn(Optional.of(relationship));
+
+        assertThrows(AccessDeniedException.class, () -> service.addFriendToLocation("viewer", 9, 20, 5));
+        verifyNoInteractions(access);
+
+        relationship.accept();
+        doThrow(new AccessDeniedException("visit required")).when(visits).requireLocation(9L, 21L);
+        assertThrows(AccessDeniedException.class, () -> service.addFriendToLocation("viewer", 9, 21, 5));
+        verifyNoInteractions(access);
+
+        service.addFriendToLocation("viewer", 9, 20, 5);
+        verify(access).addMember(20L, 9L, friend);
+    }
+
+    @Test
     void deniesAnotherCityAndDoesNotAllowTheRecipientToCancel() {
         var first = character(5L, 1L);
         var second = character(9L, 2L);

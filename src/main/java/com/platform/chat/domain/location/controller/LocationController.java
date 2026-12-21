@@ -2,6 +2,8 @@ package com.platform.chat.domain.location.controller;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.dto.AddRoomRequest;
+import com.platform.chat.domain.location.dto.LocationTeam;
+import com.platform.chat.domain.location.dto.LocationUsersPagedResponse;
 import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
 import com.platform.chat.domain.location.dto.LocationXpUpdateRequest;
 import com.platform.chat.domain.location.dto.LocationWalletBalanceUpdateRequest;
@@ -215,6 +217,24 @@ public class LocationController {
                 request.getDescription()
         );
         return ResponseEntity.ok(room);
+    }
+
+    @GetMapping("/{locationId}/members")
+    public LocationUsersPagedResponse<LocationTeam.Member> members(@PathVariable Long locationId,
+            @RequestParam Long characterId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "") String q, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        return locationService.team(locationId, characterId, page, q);
+    }
+
+    @PutMapping("/{locationId}/members")
+    public ResponseEntity<Void> updateMembers(@PathVariable Long locationId, @RequestParam Long characterId,
+            @Valid @RequestBody LocationTeam request, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        locationService.updateTeam(locationId, characterId, request);
+        return ResponseEntity.noContent().build();
     }
 
     record DirectorChange(String name) {}
