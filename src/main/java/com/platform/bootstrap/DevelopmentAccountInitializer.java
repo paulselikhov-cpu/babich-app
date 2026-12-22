@@ -120,6 +120,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
             log.info("Development chat messages skipped: both joks and kisska accounts must be available");
             return;
         }
+        social.ensureDevelopmentFriendship(joksCharacter.getId(), kisskaCharacter.getId());
         locationService.createDevelopmentNeighbor(freeHomeTemplate().getId(), kisskaCharacter.getId());
         seedMayorScenario(city, joksCharacter, kisskaCharacter);
 

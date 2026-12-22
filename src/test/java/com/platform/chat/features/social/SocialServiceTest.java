@@ -89,6 +89,36 @@ class SocialServiceTest {
     }
 
     @Test
+    void developmentFriendshipConfirmsAnExistingRequestOnlyOnce() {
+        var kisska = character(5L, 1L);
+        var joks = character(9L, 1L);
+        var request = new Friendship(kisska, joks, 5);
+        when(relationships.findByFirstIdAndSecondId(5, 9)).thenReturn(Optional.of(request));
+
+        service.ensureDevelopmentFriendship(9, 5);
+        service.ensureDevelopmentFriendship(9, 5);
+
+        assertTrue(request.isAccepted());
+        verify(relationships, never()).save(any());
+        verify(events).publishEvent(new SocialSignals.RelationshipChanged(5, 9));
+    }
+
+    @Test
+    void developmentFriendshipStartsAccepted() {
+        var kisska = character(5L, 1L);
+        var joks = character(9L, 1L);
+
+        service.ensureDevelopmentFriendship(9, 5);
+
+        var saved = ArgumentCaptor.forClass(Friendship.class);
+        verify(relationships).save(saved.capture());
+        assertEquals(kisska, saved.getValue().getFirst());
+        assertEquals(joks, saved.getValue().getSecond());
+        assertTrue(saved.getValue().isAccepted());
+        verify(events).publishEvent(new SocialSignals.RelationshipChanged(5, 9));
+    }
+
+    @Test
     void addingToLocationRequiresAcceptedFriendshipAndCurrentVisit() {
         var friend = character(5L, 1L);
         var viewer = character(9L, 1L);

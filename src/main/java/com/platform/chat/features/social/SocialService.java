@@ -112,6 +112,23 @@ public class SocialService {
         if (changed) events.publishEvent(new SocialSignals.RelationshipChanged(pair.first(), pair.second()));
     }
 
+    @Transactional
+    public void ensureDevelopmentFriendship(long initiator, long target) {
+        Pair pair = pair(initiator, target);
+        LockedPair locked = lockPair(pair);
+        Friendship friendship = findFriendship(pair);
+        if (friendship == null) {
+            friendship = new Friendship(locked.first(), locked.second(), initiator);
+            friendship.accept();
+            friendships.save(friendship);
+        } else if (!friendship.isAccepted()) {
+            friendship.accept();
+        } else {
+            return;
+        }
+        events.publishEvent(new SocialSignals.RelationshipChanged(pair.first(), pair.second()));
+    }
+
     public record LockedPair(ChatUser first, ChatUser second) {}
 
     @Transactional(propagation = Propagation.MANDATORY)

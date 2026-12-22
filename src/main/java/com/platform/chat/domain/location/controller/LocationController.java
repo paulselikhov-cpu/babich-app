@@ -238,7 +238,7 @@ public class LocationController {
     }
 
     record DirectorChange(String name) {}
-    record RoomSettings(java.util.Map<Long, Boolean> privacy) {}
+    record RoomSettings(java.util.Map<Long, Boolean> privacy, java.util.Map<Long, String> icons) {}
 
     @PutMapping("/{locationId}/director")
     public ResponseEntity<Void> director(@PathVariable Long locationId, @RequestParam Long characterId,
@@ -254,7 +254,7 @@ public class LocationController {
             @RequestBody RoomSettings request, Principal principal) {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         visits.requireLocation(characterId, locationId);
-        locationService.configureRooms(locationId, characterId, request.privacy());
+        locationService.configureRooms(locationId, characterId, request.privacy(), request.icons());
         return ResponseEntity.noContent().build();
     }
 

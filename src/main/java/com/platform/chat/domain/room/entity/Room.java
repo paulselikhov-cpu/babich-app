@@ -32,6 +32,9 @@ public class Room {
     @Column(nullable = false)
     private String code = RoomCode.DEFAULT.name();
 
+    @Column(name = "icon_key", length = 32)
+    private String iconKey;
+
     @Column(name = "is_private")
     private Boolean isPrivate = false;
 

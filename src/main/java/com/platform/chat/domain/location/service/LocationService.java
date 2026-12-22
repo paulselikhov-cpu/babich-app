@@ -351,6 +351,16 @@ public class LocationService {
 
     @Transactional
     public void configureRooms(Long locationId, Long actorId, Map<Long, Boolean> privacy) {
+        configureRooms(locationId, actorId, privacy, null);
+    }
+
+    private static final java.util.Set<String> ROOM_ICONS = java.util.Set.of(
+            "chat", "home", "sofa", "coffee", "cake", "pizza", "music", "mic",
+            "game", "dice", "movie", "camera", "book", "laptop", "bulb", "heart",
+            "crown", "gift", "moon", "plant", "bath", "broom", "tools", "bolt");
+
+    @Transactional
+    public void configureRooms(Long locationId, Long actorId, Map<Long, Boolean> privacy, Map<Long, String> icons) {
         Location location = lockManaged(locationId, actorId);
         if (!roles.isDirector(location, actorId) && roles.role(location, actorId) != LocationUserRole.OWNER) {
             throw new AccessDeniedException("Настройки доступны владельцу и директору");
@@ -360,7 +370,12 @@ public class LocationService {
                 || rooms.stream().anyMatch(room -> privacy.get(room.getId()) == null)) {
             throw new IllegalArgumentException("Укажите доступ для каждой комнаты");
         }
+        if (icons != null && (!privacy.keySet().containsAll(icons.keySet())
+                || icons.values().stream().anyMatch(key -> key != null && !ROOM_ICONS.contains(key)))) {
+            throw new IllegalArgumentException("Неизвестная комната или иконка");
+        }
         for (Room room : rooms) {
+            if (icons != null && icons.containsKey(room.getId())) room.setIconKey(icons.get(room.getId()));
             boolean hidden = privacy.get(room.getId());
             if (hidden && room.getIsPublic()) events.publishEvent(new LocationVisitPolicy.RoomClosed(locationId, room.getId()));
             room.setIsPrivate(hidden);

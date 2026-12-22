@@ -80,11 +80,20 @@ class LocationServiceCityIsolationTest {
         when(roomRepository.findByLocationIdOrderByOrderIndex(20L)).thenReturn(List.of(first, second));
         assertThatThrownBy(() -> locationService.configureRooms(20L, 10L, Map.of(31L, true, 33L, false)))
                 .isInstanceOf(IllegalArgumentException.class);
+        var privacy = Map.of(31L, true, 32L, false);
+        assertThatThrownBy(() -> locationService.configureRooms(20L, 10L, privacy, Map.of(31L, "unknown")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> locationService.configureRooms(20L, 10L, privacy, Map.of(33L, "cake")))
+                .isInstanceOf(IllegalArgumentException.class);
         assertThat(first.getIsPublic()).isTrue();
-        locationService.configureRooms(20L, 10L, Map.of(31L, true, 32L, false));
+        locationService.configureRooms(20L, 10L, privacy, Map.of(31L, "cake"));
+        assertThat(first.getIconKey()).isEqualTo("cake");
         assertThat(first.getIsPrivate()).isTrue();
         assertThat(second.getIsPublic()).isTrue();
         locationService.configureRooms(20L, 10L, Map.of(31L, true, 32L, false));
+        assertThat(first.getIconKey()).isEqualTo("cake");
+        locationService.configureRooms(20L, 10L, privacy, java.util.Collections.singletonMap(31L, null));
+        assertThat(first.getIconKey()).isNull();
         verify(events).publishEvent(new LocationVisitPolicy.RoomClosed(20L, 31L));
         locationService.configureRooms(20L, 10L, Map.of(31L, false, 32L, true));
         assertThat(first.getIsPublic()).isTrue();
