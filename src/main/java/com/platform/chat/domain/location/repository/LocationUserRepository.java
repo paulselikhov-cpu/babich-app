@@ -22,6 +22,10 @@ import org.springframework.data.repository.query.Param;
 @Repository
 public interface LocationUserRepository extends JpaRepository<LocationUser, Long> {
 
+    Optional<LocationUser> findByLocationIdAndWorkstation(Long locationId, Integer workstation);
+
+    long countByLocationIdAndRole(Long locationId, LocationUserRole role);
+
     @Query("SELECT lm.location.id FROM LocationUser lm WHERE lm.character.id = :characterId")
     List<Long> findLocationIdsByCharacterId(@Param("characterId") Long characterId);
 

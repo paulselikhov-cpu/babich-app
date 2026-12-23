@@ -5,7 +5,7 @@ import com.platform.chat.engines.application.entity.Application;
 import com.platform.chat.engines.application.repository.ApplicationRepository;
 import com.platform.chat.features.mayorEngine.service.MayorEngineService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -15,7 +15,7 @@ public class MayorApplicationResolvedListener {
     private final MayorEngineService mayorEngineService;
     private final ApplicationRepository applicationRepository;
 
-    @ApplicationModuleListener
+    @EventListener
     public void onApplicationResolved(ApplicationResolvedEvent event) {
         Application application = applicationRepository.findById(event.getApplicationId())
                 .orElseThrow(() -> new IllegalStateException(

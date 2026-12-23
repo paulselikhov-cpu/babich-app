@@ -287,14 +287,14 @@ class TravelService implements LocationVisitPolicy {
         var from = catalog.plot(position.getPlace().getLayoutKey());
         var to = catalog.plot(target.getLayoutKey());
         requireOpenZone(target);
-        var path = roads.path(from.entranceNodeId(), to.entranceNodeId(), target.getCity().getCityLevel());
+        var path = roads.path(from.entranceNodeId(), to.entranceNodeId(), locations.cityHallLevel(target.getCity().getId()));
         if (path.size() < 2) throw new ResponseStatusException(HttpStatus.CONFLICT, "Путь недоступен");
         long duration = Math.max(450, Math.round(path.getLast().distance() * 17));
         return new Preview(position.getPlace().getId(), target.getId(), version, duration, path);
     }
 
     private void requireOpenZone(Place place) {
-        if (catalog.minimumLevel(catalog.plot(place.getLayoutKey())) > place.getCity().getCityLevel()) {
+        if (catalog.minimumLevel(catalog.plot(place.getLayoutKey())) > locations.cityHallLevel(place.getCity().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
     }

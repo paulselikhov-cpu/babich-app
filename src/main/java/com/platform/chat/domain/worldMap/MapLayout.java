@@ -7,6 +7,7 @@ public record MapLayout(
         List<Label> labels, List<Zone> zones, List<Plot> places, List<Node> nodes,
         List<RoadLine> roadLines
 ) {
+    public static final String INDUSTRIAL_ZONE = "industry";
     public record Bounds(double x, double y, double width, double height) {}
     public record Point(double x, double y) {}
     public record Label(String name, double x, double y) {}
@@ -16,7 +17,11 @@ public record MapLayout(
             List<Point> outline, String entranceNodeId, String systemCode
     ) {
         public boolean reservedForSystem() {
-            return systemCode != null || "ring-0".equals(zone);
+            return systemCode != null || "ring-0".equals(zone) || isIndustrial();
+        }
+
+        public boolean isIndustrial() {
+            return INDUSTRIAL_ZONE.equals(zone);
         }
     }
     public record Node(String id, double x, double y) {}

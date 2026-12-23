@@ -1,6 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
                 "auth::JwtService",
+                "auth::cors",
                 "chat.domain.city",
                 "chat.domain.chatUser",
                 "chat.domain.location"

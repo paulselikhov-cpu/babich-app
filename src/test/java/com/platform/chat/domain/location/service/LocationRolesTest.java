@@ -20,6 +20,22 @@ import static org.mockito.Mockito.*;
 
 class LocationRolesTest {
     @Test
+    void capsTheNumberOfEmployeesAtThePurchasedLevel() {
+        var members = mock(LocationUserRepository.class);
+        var roles = new LocationRoles(members, mock(LocationRepository.class), mock(ApplicationEventPublisher.class));
+        var location = new Location();
+        location.setId(3L);
+        var worker = new ChatUser();
+        worker.setId(2L);
+        when(members.countByLocationIdAndRole(3L, EMPLOYEE)).thenReturn(1L);
+        assertThatThrownBy(() -> roles.grant(location, worker, EMPLOYEE)).isInstanceOf(IllegalStateException.class);
+
+        location.setLocationLevel(2);
+        roles.grant(location, worker, EMPLOYEE);
+        verify(members).save(argThat(row -> row.getCharacter() == worker && row.getRole() == EMPLOYEE));
+    }
+
+    @Test
     void teamEditsProtectOwnershipAndRestrictDelegation() {
         var members = mock(LocationUserRepository.class);
         var events = mock(ApplicationEventPublisher.class);

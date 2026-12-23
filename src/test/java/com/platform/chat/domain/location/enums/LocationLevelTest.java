@@ -1,26 +1,15 @@
 package com.platform.chat.domain.location.enums;
 
-import com.platform.chat.domain.chatUser.enums.PersonLevel;
 import org.junit.jupiter.api.Test;
-
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class LocationLevelTest {
-
     @Test
-    void usesTheSameProgressionThresholdsAsCharacters() {
-        for (long xp : new long[]{0, 199, 200, 599, 600, 1499, 1500, 3499, 3500}) {
-            assertThat(LocationLevel.fromXp(xp).getLevelNumber())
-                    .isEqualTo(PersonLevel.fromXp(xp).getLevelNumber());
-        }
-    }
-
-    @Test
-    void providesNextThresholdAndKeepsMaximumLevelProgressComplete() {
-        assertThat(LocationLevel.fromXp(200).getNextLevelXpThreshold()).isEqualTo(600);
-
-        LocationLevel level = LocationLevel.fromXp(3500);
-
-        assertThat(level.getNextLevelXpThreshold()).isEqualTo(3500);
+    void usesTheStoredLevelToQuoteTheNextPurchase() {
+        assertThat(LocationLevel.nextPurchaseCost(LocationLevel.START)).isEqualTo(100);
+        assertThat(LocationLevel.nextPurchaseCost(2)).isEqualTo(250);
+        assertThat(LocationLevel.nextPurchaseCost(5)).isNull();
+        assertThatIllegalArgumentException().isThrownBy(() -> LocationLevel.nextPurchaseCost(0));
     }
 }

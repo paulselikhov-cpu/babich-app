@@ -63,16 +63,7 @@ public class CitySettingsService {
         s.setRecallDurationHours(dto.recallDurationHours());
         s.setRecallAliveWindowDays(dto.recallAliveWindowDays());
         s.setRecallQuorumPercent(dto.recallQuorumPercent());
-        s.setShopUnlockCost(dto.shopUnlockCost());
-        s.setShopTaxPercent(dto.shopTaxPercent());
-        s.setShopTaxCooldownHours(dto.shopTaxCooldownHours());
-        s.setWarehouseUnlockCost(dto.warehouseUnlockCost());
-        s.setWarehouseUnlockRequiredLevel(dto.warehouseUnlockRequiredLevel());
-        s.setWarehouseRestockBatchSize(dto.warehouseRestockBatchSize());
-        s.setWarehouseRestockCostPercent(dto.warehouseRestockCostPercent());
         s.setBreadRewardQuantity(dto.breadRewardQuantity());
-        s.setBreadRewardXp(dto.breadRewardXp());
-        s.setBreadRewardActivityPercent(dto.breadRewardActivityPercent());
         s.setBreadCooldownHours(dto.breadCooldownHours());
         return toDto(settingsRepository.save(s));
     }
@@ -86,16 +77,7 @@ public class CitySettingsService {
                 s.getRecallDurationHours(),
                 s.getRecallAliveWindowDays(),
                 s.getRecallQuorumPercent(),
-                s.getShopUnlockCost(),
-                s.getShopTaxPercent(),
-                s.getShopTaxCooldownHours(),
-                s.getWarehouseUnlockCost(),
-                s.getWarehouseUnlockRequiredLevel(),
-                s.getWarehouseRestockBatchSize(),
-                s.getWarehouseRestockCostPercent(),
                 s.getBreadRewardQuantity(),
-                s.getBreadRewardXp(),
-                s.getBreadRewardActivityPercent(),
                 s.getBreadCooldownHours()
         );
     }

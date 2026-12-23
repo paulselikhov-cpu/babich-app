@@ -4,15 +4,14 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
-import com.platform.chat.domain.city.entity.CitySettings;
+import com.platform.chat.domain.city.entity.MayorActivityEntry;
+import com.platform.chat.domain.city.service.MayorActivity;
 import com.platform.chat.domain.city.repository.CityRepository;
-import com.platform.chat.domain.city.service.CitySettingsService;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.wallet.entity.Wallet;
-import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.features.systemLocation.dto.CitySystemLocationOverview;
 import com.platform.chat.features.systemLocation.dto.CitySystemLocationStatus;
 import com.platform.chat.features.systemLocation.dto.SystemLocationDirectorCandidate;
@@ -21,7 +20,21 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.platform.chat.domain.room.entity.Room;
+import com.platform.chat.domain.room.repository.RoomRepository;
+import com.platform.chat.domain.worldMap.BuildingRepository;
+import com.platform.chat.domain.worldMap.BuildingService;
+import com.platform.chat.domain.worldMap.MapLayoutCatalog;
+import com.platform.chat.domain.worldMap.PlaceRepository;
+import com.platform.chat.engines.economy.service.EconomyCommands;
+import com.platform.chat.engines.economy.service.WalletLedger;
+import com.platform.chat.engines.transactionLog.enums.CoinUpdateReason;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
 import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -30,74 +43,100 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CitySystemLocationService {
 
-    private static final long OPENING_REWARD_XP = 3L;
+    private static final long MINT_COST = 300;
     private final LocationRoles roles;
     private final CityRepository cityRepository;
     private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
-    private final CitySettingsService settingsService;
     private final LocationRepository locationRepository;
     private final ChatUserRepository chatUserRepository;
-    private final WalletRepository walletRepository;
+    private final PlaceRepository places;
+    private final BuildingRepository buildings;
+    private final BuildingService buildingService;
+    private final MapLayoutCatalog map;
+    private final RoomRepository rooms;
+    private final WalletLedger ledger;
+    private final EconomyCommands commands;
+    private final MayorActivity activity;
 
     @Transactional
     public CitySystemLocationOverview getOverview(Long cityId, Long characterId) {
         City city = cityRepository.findById(cityId)
                 .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
         ChatUser actor = requireCityCharacter(cityId, characterId);
-        CitySettings settings = settingsService.getOrCreate(cityId);
-        long treasuryBalance = getMayorOfficeWallet(cityId, false).getBalance();
+        long treasuryBalance = getSystemLocation(cityId, SystemLocationCode.CITY_HALL).getWallet().getBalance();
 
         List<CitySystemLocationStatus> locations = locationRepository
                 .findByCityIdAndType(cityId, LocationType.SYSTEM).stream()
                 .sorted(Comparator.comparing(Location::getId))
-                .map(location -> toStatus(location, city, settings, actor, treasuryBalance))
+                .map(location -> toStatus(location))
                 .toList();
         return new CitySystemLocationOverview(
-                cityId, city.getCityLevel(), city.getMapVersion(), treasuryBalance, locations);
+                cityId, locationRepository.cityHallLevel(cityId), city.getMapVersion(), treasuryBalance, locations);
+    }
+
+    public record MintOffer(long cost) {}
+    public record MintOpening(long locationId, long placeId, long mapVersion) {}
+
+    @Transactional(readOnly = true)
+    public MintOffer mintOffer(Long cityId, Long characterId, Long placeId) {
+        City city = cityRepository.findById(cityId).orElseThrow();
+        requireCurrentMayor(city, characterId);
+        var place = places.findByIdAndCityId(placeId, cityId).orElseThrow();
+        requireMintSite(cityId, place);
+        return new MintOffer(MINT_COST);
     }
 
     @Transactional
-    public CitySystemLocationOverview open(
-            Long cityId,
-            Long characterId,
-            String locationCode
-    ) {
-        City city = cityRepository.findByIdForUpdate(cityId)
-                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
-        requireCurrentMayor(city, characterId);
-        Location location = getSystemLocation(cityId, locationCode);
-        if (location.isOpen()) {
-            throw new IllegalStateException("Системная локация уже открыта");
-        }
+    public MintOpening openMint(Long cityId, Long characterId, Long placeId, long expectedCost, UUID requestId) {
+        return commands.execute(characterId, requestId, "city:mint:" + cityId + ":" + placeId + ":" + expectedCost,
+                MintOpening.class, mayor -> {
+            City city = cityRepository.findByIdForUpdate(cityId).orElseThrow();
+            requireCurrentMayor(city, mayor.getId());
+            var place = places.lockInCity(placeId, cityId).orElseThrow();
+            requireMintSite(cityId, place);
+            if (expectedCost != MINT_COST) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Стоимость открытия изменилась");
+            }
+            Location hall = getSystemLocation(cityId, SystemLocationCode.CITY_HALL);
+            ledger.move(cityId, CoinUpdateReason.SYSTEM_LOCATION_OPEN, placeId,
+                    Map.of(hall.getWallet().getId(), -MINT_COST));
 
-        CitySettings settings = settingsService.getOrCreate(cityId);
-        OpeningRule rule = getOpeningRule(locationCode, settings);
-        if (rule == null) {
-            throw new IllegalStateException("Правила открытия этой локации ещё не настроены");
-        }
-        if (city.getCityLevel() < rule.requiredLevel()) {
-            throw new IllegalStateException(
-                    "Для открытия локации требуется " + rule.requiredLevel() + " уровень города");
-        }
+            Location mint = new Location();
+            mint.setType(LocationType.SYSTEM);
+            mint.setCode(SystemLocationCode.MINT);
+            mint.setName(SystemLocationCode.displayName(SystemLocationCode.MINT));
+            mint.setCity(city);
+            mint.setPlace(place);
+            mint.setUnit(buildingService.createDirect(place, null));
+            mint.setWallet(Wallet.locationWallet());
+            mint.setIsPublic(false);
+            mint.setOpenedAt(Instant.now());
+            locationRepository.save(mint);
+            roles.assignOwner(mint, mayor);
 
-        Wallet treasury = getMayorOfficeWallet(cityId, true);
-        if (treasury.getBalance() < rule.cost()) {
-            throw new IllegalStateException(
-                    "В казне мэрии недостаточно монет: требуется " + rule.cost()
-                            + ", доступно " + treasury.getBalance());
-        }
+            Room room = new Room();
+            room.setLocation(mint);
+            room.setName("Цех");
+            rooms.save(room);
+            activity.record(city, MayorActivityEntry.Kind.DEVELOPMENT, Instant.now());
+            mapChanges.changed(city);
+            return new MintOpening(mint.getId(), placeId, city.getMapVersion());
+        });
+    }
 
-        treasury.setBalance(Math.subtractExact(treasury.getBalance(), rule.cost()));
-        walletRepository.save(treasury);
-        location.setOpen(true);
-        location.setOpenedAt(Instant.now());
-        Location hall = getSystemLocation(cityId, SystemLocationCode.CITY_HALL);
-        if (hall.getOwner() == null) throw new IllegalStateException("У мэрии нет владельца");
-        roles.assignOwner(location, hall.getOwner());
-        city.setCityXp(Math.addExact(city.getCityXp(), OPENING_REWARD_XP));
-        locationRepository.save(location);
-        mapChanges.changed(city);
-        return getOverview(cityId, characterId);
+    private void requireMintSite(Long cityId, com.platform.chat.domain.worldMap.Place place) {
+        var plot = map.plot(place.getLayoutKey());
+        if (plot == null || !plot.isIndustrial()) {
+            throw new IllegalArgumentException("Выберите ячейку производственного района");
+        }
+        if (locationRepository.cityHallLevel(cityId) < map.minimumLevel(plot)) {
+            throw new IllegalStateException("Для открытия требуется второй уровень мэрии");
+        }
+        if (locationRepository.existsByCityIdAndCode(cityId, SystemLocationCode.MINT)
+                || buildings.findByPlaceId(place.getId()).isPresent()
+                || locationRepository.existsByPlaceId(place.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Монетный двор уже открыт или ячейка занята");
+        }
     }
 
     @Transactional
@@ -139,40 +178,11 @@ public class CitySystemLocationService {
                 .toList();
     }
 
-    private CitySystemLocationStatus toStatus(
-            Location location,
-            City city,
-            CitySettings settings,
-            ChatUser actor,
-            long treasuryBalance
-    ) {
-        OpeningRule rule = getOpeningRule(location.getCode(), settings);
-        boolean availableToOpen = !location.isOpen()
-                && rule != null
-                && roles.managesCity(actor)
-                && city.getCityLevel() >= rule.requiredLevel()
-                && treasuryBalance >= rule.cost();
+    private CitySystemLocationStatus toStatus(Location location) {
         ChatUser owner = location.getOwner();
-        return new CitySystemLocationStatus(
-                location.getCode(),
-                location.getName(),
-                location.isOpen(),
-                availableToOpen,
-                rule == null ? null : rule.cost(),
-                rule == null ? null : rule.requiredLevel(),
-                location.getOpenedAt(),
-                owner == null ? null : owner.getId(),
-                owner == null ? null : owner.getCharacterName()
-        );
-    }
-
-    private OpeningRule getOpeningRule(String locationCode, CitySettings settings) {
-        return switch (locationCode) {
-            case SystemLocationCode.GENERAL_MARKET -> new OpeningRule(settings.getShopUnlockCost(), 1);
-            case SystemLocationCode.WAREHOUSE -> new OpeningRule(
-                    settings.getWarehouseUnlockCost(), settings.getWarehouseUnlockRequiredLevel());
-            default -> null;
-        };
+        return new CitySystemLocationStatus(location.getCode(), location.getName(), location.isOpen(),
+                false, null, null, location.getOpenedAt(),
+                owner == null ? null : owner.getId(), owner == null ? null : owner.getCharacterName());
     }
 
     private Location getSystemLocation(Long cityId, String locationCode) {
@@ -208,18 +218,4 @@ public class CitySystemLocationService {
         return character;
     }
 
-    private Wallet getMayorOfficeWallet(Long cityId, boolean forUpdate) {
-        Location cityHall = getSystemLocation(cityId, SystemLocationCode.CITY_HALL);
-        if (cityHall.getWallet() == null) {
-            throw new IllegalStateException("У мэрии не настроен кошелёк");
-        }
-        if (!forUpdate) {
-            return cityHall.getWallet();
-        }
-        return walletRepository.findByIdForUpdate(cityHall.getWallet().getId())
-                .orElseThrow(() -> new IllegalStateException("Кошелёк мэрии не найден"));
-    }
-
-    private record OpeningRule(long cost, int requiredLevel) {
-    }
 }

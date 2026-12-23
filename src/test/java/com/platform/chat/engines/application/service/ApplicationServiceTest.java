@@ -72,7 +72,7 @@ class ApplicationServiceTest {
         application.setId(APPLICATION_ID);
         application.setUserId(100L);
         application.setCharacterId(CHARACTER_ID);
-        application.setType(ApplicationType.REGISTER_PASSPORT);
+        application.setType(ApplicationType.BUY_BUSINESS);
         application.setStatus(ApplicationStatus.PENDING);
         return application;
     }
@@ -81,15 +81,15 @@ class ApplicationServiceTest {
     void approveAppliesDecisionAndPublishesProcessEventWithEffects() {
         Application application = pendingApplication();
         ApplicationDecision decision = ApplicationDecision.approved(
-                ApplicationMessageKey.PASSPORT_ISSUED,
+                ApplicationMessageKey.BUSINESS_PERMITTED,
                 List.of(new CharacterUpdatedEvent(CHARACTER_ID)),
                 "PP-1111-2222");
 
-        when(applicationRepository.findById(APPLICATION_ID)).thenReturn(Optional.of(application));
-        when(handlerRegistry.get(ApplicationType.REGISTER_PASSPORT)).thenReturn(handler);
+        when(applicationRepository.lockById(APPLICATION_ID)).thenReturn(Optional.of(application));
+        when(handlerRegistry.get(ApplicationType.BUY_BUSINESS)).thenReturn(handler);
         when(handler.resolve(application)).thenReturn(decision);
         when(applicationRepository.save(application)).thenReturn(application);
-        when(messages.resolve(eq(ApplicationMessageKey.PASSPORT_ISSUED), any(Object[].class)))
+        when(messages.resolve(eq(ApplicationMessageKey.BUSINESS_PERMITTED), any(Object[].class)))
                 .thenReturn("Паспорт выдан: PP-1111-2222");
 
         Application resolved = service.approveApplication(APPLICATION_ID);
@@ -108,7 +108,7 @@ class ApplicationServiceTest {
     @Test
     void rejectDoesNotUseHandlersAndPublishesOnlyProcessEvent() {
         Application application = pendingApplication();
-        when(applicationRepository.findById(APPLICATION_ID)).thenReturn(Optional.of(application));
+        when(applicationRepository.lockById(APPLICATION_ID)).thenReturn(Optional.of(application));
         when(applicationRepository.save(application)).thenReturn(application);
 
         Application rejected = service.rejectApplication(APPLICATION_ID, "не подходит");
@@ -122,7 +122,7 @@ class ApplicationServiceTest {
 
     @Test
     void approveFailsWhenApplicationMissing() {
-        when(applicationRepository.findById(APPLICATION_ID)).thenReturn(Optional.empty());
+        when(applicationRepository.lockById(APPLICATION_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.approveApplication(APPLICATION_ID))
                 .isInstanceOf(ApplicationNotFoundException.class)
@@ -134,7 +134,7 @@ class ApplicationServiceTest {
     void approveFailsWhenApplicationAlreadyResolved() {
         Application application = pendingApplication();
         application.setStatus(ApplicationStatus.APPROVED);
-        when(applicationRepository.findById(APPLICATION_ID)).thenReturn(Optional.of(application));
+        when(applicationRepository.lockById(APPLICATION_ID)).thenReturn(Optional.of(application));
 
         assertThatThrownBy(() -> service.approveApplication(APPLICATION_ID))
                 .isInstanceOf(ApplicationAlreadyResolvedException.class)

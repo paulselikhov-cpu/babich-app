@@ -20,23 +20,16 @@ public final class SystemLocationCode {
     public static final String CITY_HALL = "CITY_HALL";
     /** Площадь Ленина*/
     public static final String LENIN_SQUARE = "LENIN_SQUARE";
-    /** Полицейский участок*/
-    public static final String POLICE_STATION = "POLICE_STATION";
-    /** Тюрьма*/
-    public static final String PRISON = "PRISON";
-    /** Банк*/
-    public static final String BANK = "BANK";
-    /** Склад*/
-    public static final String WAREHOUSE = "WAREHOUSE";
     /** Магазин*/
     public static final String GENERAL_MARKET = "GENERAL_MARKET";
-    /** Рынок недвижимости*/
-    public static final String REAL_ESTATE_MARKET = "REAL_ESTATE_MARKET";
+    public static final String MINT = "MINT";
 
-    private static final Set<String> ALL = Set.of(
-            CITY_HALL, LENIN_SQUARE, POLICE_STATION, PRISON,
-            BANK, WAREHOUSE, GENERAL_MARKET, REAL_ESTATE_MARKET
-    );
+    private static final Set<String> FIXED = Set.of(CITY_HALL, LENIN_SQUARE, GENERAL_MARKET);
+    private static final Set<String> ALL = Set.of(CITY_HALL, LENIN_SQUARE, GENERAL_MARKET, MINT);
+
+    public static Set<String> fixedLocations() {
+        return FIXED;
+    }
 
     private SystemLocationCode() {
     }
@@ -59,12 +52,8 @@ public final class SystemLocationCode {
         return switch (code) {
             case CITY_HALL -> "Мэрия";
             case LENIN_SQUARE -> "Площадь Ленина";
-            case POLICE_STATION -> "Полицейский участок";
-            case PRISON -> "Тюрьма";
-            case BANK -> "Банк";
-            case WAREHOUSE -> "Склад";
             case GENERAL_MARKET -> "Магазин";
-            case REAL_ESTATE_MARKET -> "Рынок недвижимости";
+            case MINT -> "Монетный двор";
             default -> code;
         };
     }

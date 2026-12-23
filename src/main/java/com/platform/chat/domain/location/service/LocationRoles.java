@@ -1,6 +1,7 @@
 package com.platform.chat.domain.location.service;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
+import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -13,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.platform.chat.domain.location.dto.LocationTeam;
 import java.util.Comparator;
@@ -34,7 +36,9 @@ public class LocationRoles {
                 .map(LocationUser::getRole).orElse(null);
     }
 
+    @Transactional(readOnly = true)
     public boolean managesCity(ChatUser actor) {
+        if (actor.getCivicRole() != CivicRole.MAYOR) return false;
         return locations.findByCityIdAndCode(actor.getCityId(), SystemLocationCode.CITY_HALL)
                 .filter(l -> l.getType() == LocationType.SYSTEM && l.isOpen())
                 .filter(l -> isDirector(l, actor.getId())).isPresent();
@@ -43,6 +47,10 @@ public class LocationRoles {
     // Владелец исполняет обязанности директора до назначения отдельного директора.
     public boolean isDirector(Location location, Long id) {
         if (location.getType() == LocationType.DEFAULT) return false;
+        if (isCityHall(location)) {
+            ChatUser owner = location.getOwner();
+            return owner != null && owner.getId().equals(id) && owner.getCivicRole() == CivicRole.MAYOR;
+        }
         var role = role(location, id);
         return role == DIRECTOR || (role == OWNER && delegate(location).isEmpty());
     }
@@ -51,11 +59,23 @@ public class LocationRoles {
         return members.findByLocationIdAndRole(location.getId(), DIRECTOR);
     }
 
+    private boolean isCityHall(Location location) {
+        return location.getType() == LocationType.SYSTEM && SystemLocationCode.CITY_HALL.equals(location.getCode());
+    }
+
     void grant(Location location, ChatUser target, LocationUserRole role) {
         var member = members.findByLocationIdAndCharacterId(location.getId(), target.getId())
                 .orElseGet(LocationUser::new);
+        if (role == EMPLOYEE && member.getRole() != EMPLOYEE
+                && members.countByLocationIdAndRole(location.getId(), EMPLOYEE) >= location.getLocationLevel()) {
+            throw new IllegalStateException("Для дополнительного сотрудника повысьте уровень локации");
+        }
         member.setLocation(location);
         member.setCharacter(target);
+        if (member.getRole() != role) {
+            member.setWorkstation(null);
+            member.setSalaryPercent(5);
+        }
         member.setRole(role);
         members.save(member);
     }
@@ -94,6 +114,7 @@ public class LocationRoles {
                 throw new AccessDeniedException("Эту должность нельзя изменить");
             }
             if (before == DIRECTOR || change.assignment() == LocationTeam.Assignment.DIRECTOR) {
+                if (isCityHall(location)) throw new AccessDeniedException("Мэр руководит мэрией по должности");
                 if (!owner) throw new AccessDeniedException("Только владелец назначает директора");
             } else if (!acting) {
                 throw new AccessDeniedException("Только действующий директор меняет состав сотрудников");
@@ -117,7 +138,7 @@ public class LocationRoles {
     }
 
     public void delegateTo(Location location, Long actorId, ChatUser target) {
-        if (location.getType() == LocationType.DEFAULT || role(location, actorId) != OWNER) {
+        if (isCityHall(location) || location.getType() == LocationType.DEFAULT || role(location, actorId) != OWNER) {
             throw new AccessDeniedException("Назначить директора может только владелец");
         }
         var current = delegate(location);

@@ -30,5 +30,14 @@ public enum CoinUpdateReason {
     MARKET_SALE,            // доход от продажи на рынке (снятие кассы)
     ESCORT_SESSION,         // доход участницы/участника группировки "Проститутки"
     THEFT_SUCCESS,          // личная доля от успешной кражи
-    SHOP_PURCHASE           // списание при покупке товаров в системном магазине
+    SHOP_PURCHASE,
+    SHOP_RESTOCK,
+    WORKSTATION_TAP,
+    LOCATION_LEVEL,
+    LOCATION_IMPROVEMENT,
+    SYSTEM_LOCATION_OPEN,
+    TAX_PAYMENT,
+    TAX_SWEEP,
+    BUSINESS_CLOSED,
+    ADMIN_CORRECTION
 }

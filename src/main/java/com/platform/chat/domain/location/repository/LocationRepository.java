@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 import java.util.Optional;
+import java.time.Instant;
+import org.springframework.data.domain.Pageable;
 
 /**
  * Репозиторий для работы с локациями.
@@ -17,9 +19,37 @@ import java.util.Optional;
 @Repository
 public interface LocationRepository extends JpaRepository<Location, Long> {
 
+    @Query("select l.locationLevel from Location l where l.city.id = :cityId and l.code = 'CITY_HALL'")
+    Optional<Integer> findCityHallLevel(@Param("cityId") Long cityId);
+
+    default int cityHallLevel(Long cityId) {
+        return findCityHallLevel(cityId).orElse(1);
+    }
+
+    long countByCityIdAndType(Long cityId, LocationType type);
+
+    long countByCityIdAndOwnerUserIdAndType(Long cityId, Long userId, LocationType type);
+
+    List<Location> findByCityIdAndOwnerUserIdAndTypeOrderById(Long cityId, Long userId, LocationType type);
+
+    @Query("select l.id from Location l where l.taxNextAt <= :now order by l.taxNextAt, l.id")
+    List<Long> taxDue(Instant now, Pageable page);
+
+    @Query("""
+            select l from Location l where l.city.id = :cityId and l.open = true
+              and l.type in (SYSTEM, BUSINESS) and l.code <> 'CITY_HALL'
+              and (:search = '' or locate(lower(:search), lower(l.name)) > 0)
+            order by l.id
+            """)
+    org.springframework.data.domain.Slice<Location> taxableLocations(Long cityId, String search, Pageable page);
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from Location l where l.id = :id")
     Optional<Location> lockById(@Param("id") Long id);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_READ)
+    @Query("select l from Location l where l.id = :id")
+    Optional<Location> lockForTrading(@Param("id") Long id);
 
     // все публичные пользовательские локации — показываем в общем списке
     List<Location> findByIsPublicTrue();

@@ -1,7 +1,5 @@
 package com.platform.chat.engines.application.enums;
 
-import lombok.Getter;
-
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -16,25 +14,7 @@ import org.springframework.modulith.NamedInterface;
  * поле {@code Application.type}. Иначе ядро зависело бы от модуля исполнителей
  * (направленный цикл core ↔ feature).</p>
  */
-@Getter
 @NamedInterface("ApplicationType")
 public enum ApplicationType {
-
-    /** TODO ВЫРЕЗАТЬ. Покупка первого жилья: номер лота. */
-    BUY_FIRST_LOCATION("LOC"),
-
-    /** Регистрация паспорта: номер паспорта. */
-    REGISTER_PASSPORT("PP");
-
-    /**
-     * Префикс номера документа, который выдаётся по заявке этого типа.
-     * Живёт здесь, а не в генераторе номеров: тип заявки — единственное место,
-     * которое знает про свой документ (иначе знание о типах дублировалось бы
-     * в switch внутри генератора).
-     */
-    private final String documentPrefix;
-
-    ApplicationType(String documentPrefix) {
-        this.documentPrefix = documentPrefix;
-    }
+    BUY_BUSINESS
 }

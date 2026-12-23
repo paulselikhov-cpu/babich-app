@@ -6,7 +6,6 @@ import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.city.repository.CityRepository;
-import com.platform.chat.domain.city.service.CityMayorActivityPolicy;
 
 import com.platform.chat.engines.poll.entity.Poll;
 import com.platform.chat.engines.poll.entity.PollCandidate;
@@ -18,8 +17,6 @@ import com.platform.chat.engines.poll.repository.PollCandidateRepository;
 import com.platform.chat.engines.poll.repository.PollRepository;
 import com.platform.chat.engines.poll.repository.PollVoteRepository;
 import com.platform.chat.engines.poll.service.PollResultDispatcher;
-import com.platform.chat.engines.scheduledCheck.CityCheckType;
-import com.platform.chat.engines.scheduledCheck.service.ScheduledCheckService;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -28,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
-import java.time.Instant;
 
 /**
  * Обработчик результатов выборов мэра.
@@ -52,7 +48,6 @@ public class ElectionResult implements PollResultHandler {
     private final ChatUserRepository chatUserRepository;
     private final SystemLocationOwnershipService systemLocationOwnershipService;
     private final CityRepository cityRepository;
-    private final ScheduledCheckService scheduledCheckService;
 
     @Override
     public Set<PollType> supportedTypes() {
@@ -97,19 +92,6 @@ public class ElectionResult implements PollResultHandler {
                         });
                 newMayor.setCivicRole(CivicRole.MAYOR);
                 systemLocationOwnershipService.assignMayorOwnership(scopeId, newMayor);
-                Instant now = Instant.now();
-                city.setMayorActivityPercent(CityMayorActivityPolicy.MAX_ACTIVITY_PERCENT);
-                city.setMayorActivityUpdatedAt(now);
-                cityRepository.save(city);
-                scheduledCheckService.cancelPending(
-                        CityCheckType.MAYOR_ACTIVITY_EXPIRED, City.class.getSimpleName(), scopeId);
-                scheduledCheckService.schedule(
-                        CityCheckType.MAYOR_ACTIVITY_EXPIRED,
-                        City.class.getSimpleName(),
-                        scopeId,
-                        CityMayorActivityPolicy.expiresAt(
-                                city.getMayorActivityPercent(), city.getMayorActivityUpdatedAt())
-                );
             }
         }
 

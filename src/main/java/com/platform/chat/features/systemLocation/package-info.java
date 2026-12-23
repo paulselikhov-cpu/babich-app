@@ -3,7 +3,11 @@
                 "chat.domain.chatUser",
                 "chat.domain.city",
                 "chat.domain.location",
-                "chat.domain.wallet"
+                "chat.domain.wallet",
+                "chat.domain.worldMap",
+                "chat.domain.room",
+                "chat.engines.economy",
+                "chat.engines.transactionLog"
         },
         type = ApplicationModule.Type.CLOSED
 )

@@ -134,13 +134,13 @@ class NotificationEventListenerTest {
         Notification notification = createNotification(characterId, 10L);
         notification.setNotificationType("APPLICATION_RESULT");
         notification.setData(NotificationContextData.toText(
-                Map.of("applicationType", "REGISTER_PASSPORT", "applicationStatus", "APPROVED")));
+                Map.of("applicationType", "BUY_BUSINESS", "applicationStatus", "APPROVED")));
         when(notificationService.notify(
                 eq(characterId), anyString(), anyString(), eq("APPLICATION_RESULT"), eq(10L), anyMap()))
                 .thenReturn(notification);
 
         ApplicationResolvedEvent event = new ApplicationResolvedEvent(
-                1L, characterId, 10L, "REGISTER_PASSPORT", "APPROVED");
+                1L, characterId, 10L, "BUY_BUSINESS", "APPROVED");
 
         // when
         listener.onApplicationResolved(event);
@@ -155,7 +155,7 @@ class NotificationEventListenerTest {
                 eq(10L),
                 dataCaptor.capture());
         assertThat(dataCaptor.getValue())
-                .containsEntry("applicationType", "REGISTER_PASSPORT")
+                .containsEntry("applicationType", "BUY_BUSINESS")
                 .containsEntry("applicationStatus", "APPROVED");
 
         // and — WS-пуш адресован именно этому персонажу, а ответ несёт data
@@ -165,7 +165,7 @@ class NotificationEventListenerTest {
         assertThat(response.notificationType()).isEqualTo("APPLICATION_RESULT");
         assertThat(response.relatedEntityId()).isEqualTo(10L);
         assertThat(response.data())
-                .containsEntry("applicationType", "REGISTER_PASSPORT")
+                .containsEntry("applicationType", "BUY_BUSINESS")
                 .containsEntry("applicationStatus", "APPROVED");
     }
 
@@ -173,7 +173,7 @@ class NotificationEventListenerTest {
     void shouldSkipWhenCharacterNotFound() {
         // given — события нет персонажа (сломанная заявка/удалённый персонаж)
         when(chatUserRepository.findById(anyLong())).thenReturn(Optional.empty());
-        ApplicationResolvedEvent event = new ApplicationResolvedEvent(1L, 99L, 10L, "REGISTER_PASSPORT", "APPROVED");
+        ApplicationResolvedEvent event = new ApplicationResolvedEvent(1L, 99L, 10L, "BUY_BUSINESS", "APPROVED");
 
         // when
         listener.onApplicationResolved(event);

@@ -122,7 +122,7 @@ class CitySystemLocationsIntegrationTest {
         assertThat(systemLocations)
                 .extracting(Location::getId)
                 .doesNotContain(userLocation.getId());
-        assertThat(CityResponse.fromEntity(loaded).getSystemLocations())
+        assertThat(CityResponse.fromEntity(loaded, cityId).getSystemLocations())
                 .extracting(location -> location.getId())
                 .containsExactly(systemLocation.getId());
         assertThat(cityService.getSystemLocationsByCity(cityId))
@@ -140,11 +140,11 @@ class CitySystemLocationsIntegrationTest {
                 .getSystemLocations();
         assertThat(listedSystemLocations)
                 .extracting(location -> location.getWallet().getBalance())
-                .containsExactly(0L);
+                .containsExactly(0L, 0L);
 
         assertThat(locationRepository.findByCityIdAndType(cityId, LocationType.SYSTEM))
                 .extracting(location -> location.getWallet().getBalance())
-                .containsExactly(0L);
+                .containsExactly(0L, 0L);
 
         CityLocationAdminResponse updated = locationService.updateCityLocationWalletBalance(
                 cityId,

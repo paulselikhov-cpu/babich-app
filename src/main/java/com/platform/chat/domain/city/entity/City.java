@@ -43,12 +43,6 @@ public class City {
     @Column(unique = true, nullable = false, length = 50)
     private String code;
 
-    @Column(name = "city_xp", nullable = false)
-    private Long cityXp = 0L;
-
-    @Column(name = "city_level", nullable = false)
-    private Integer cityLevel = 1;
-
     @ColumnDefault("0")
     @Column(name = "map_version", nullable = false)
     private long mapVersion;
@@ -56,11 +50,8 @@ public class City {
     @Column(name = "mayor_activity_updated_at")
     private Instant mayorActivityUpdatedAt;
 
-    @Column(name = "mayor_activity_percent", nullable = false)
-    private Double mayorActivityPercent = 100.0;
-
-    @Column(name = "mayor_taxes_collected_at")
-    private Instant mayorTaxesCollectedAt;
+    @Column(name = "mayor_activity_check_at")
+    private Instant mayorActivityCheckAt;
 
     @Column(name = "mayor_news_published_at")
     private Instant mayorNewsPublishedAt;

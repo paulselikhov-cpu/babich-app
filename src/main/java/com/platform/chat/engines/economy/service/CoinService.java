@@ -3,8 +3,6 @@ import com.platform.chat.engines.transactionLog.enums.CoinUpdateReason;
 
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
-import com.platform.chat.domain.wallet.entity.Wallet;
-import com.platform.chat.domain.wallet.repository.WalletRepository;
 
 import com.platform.chat.engines.domainEvent.service.DomainEventPublisher;
 
@@ -14,6 +12,7 @@ import com.platform.chat.engines.domainEvent.events.XpChangedEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Map;
 
 /**
  * Единственная точка входа для всех изменений монет и XP.
@@ -32,15 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 public class CoinService {
 
     private final ChatUserRepository chatUserRepository;
-    private final WalletRepository walletRepository;
+    private final WalletLedger ledger;
     private final DomainEventPublisher eventPublisher;
 
     @Transactional
     public void giveCoins(Long userId, long amount, CoinUpdateReason reason, Long relatedEntityId) {
         ChatUser user = getUser(userId);
-        Wallet wallet = getWalletForUpdate(user);
-        wallet.setBalance(wallet.getBalance() + amount);
-        walletRepository.save(wallet);
+        requireNonNegative(amount);
+        ledger.move(user.getCityId(), reason, relatedEntityId, Map.of(user.getWallet().getId(), amount));
         eventPublisher.publish(
                 new CoinsChangedEvent(userId, amount, reason, relatedEntityId));
     }
@@ -48,21 +46,41 @@ public class CoinService {
     @Transactional
     public void takeCoins(Long userId, long amount, CoinUpdateReason reason, Long relatedEntityId) {
         ChatUser user = getUser(userId);
-        Wallet wallet = getWalletForUpdate(user);
-        if (wallet.getBalance() < amount) {
-            throw new IllegalStateException(
-                    "Недостаточно монет. Нужно: " + amount + ", есть: " + wallet.getBalance());
-        }
-        wallet.setBalance(wallet.getBalance() - amount);
-        walletRepository.save(wallet);
+        requireNonNegative(amount);
+        ledger.move(user.getCityId(), reason, relatedEntityId, Map.of(user.getWallet().getId(), -amount));
         eventPublisher.publish(
                 new CoinsChangedEvent(userId, -amount, reason, relatedEntityId));
     }
 
     @Transactional
+    public long payLocation(Long userId, Long recipientWalletId, long amount, long purchaseCost,
+                            CoinUpdateReason reason, Long locationId) {
+        ChatUser user = getUser(userId);
+        requireNonNegative(amount);
+        Long payerWalletId = user.getWallet().getId();
+        long balance = ledger.move(user.getCityId(), reason, locationId,
+                Map.of(payerWalletId, -amount, recipientWalletId, amount),
+                Map.of(recipientWalletId, Math.subtractExact(amount, purchaseCost))).get(payerWalletId);
+        eventPublisher.publish(new CoinsChangedEvent(userId, -amount, reason, locationId));
+        return balance;
+    }
+
+    @Transactional
+    public void issueAtLocation(ChatUser worker, Long walletId, Long locationId, long wages, long proceeds) {
+        requireNonNegative(wages);
+        requireNonNegative(proceeds);
+        ledger.move(worker.getCityId(), CoinUpdateReason.WORKSTATION_TAP, locationId,
+                Map.of(worker.getWallet().getId(), wages, walletId, proceeds), Map.of(walletId, proceeds));
+        if (wages > 0) {
+            eventPublisher.publish(new CoinsChangedEvent(worker.getId(), wages, CoinUpdateReason.WORKSTATION_TAP, locationId));
+        }
+    }
+
+    @Transactional
     public void giveXp(Long userId, long amount, CoinUpdateReason reason) {
         ChatUser user = getUser(userId);
-        user.setXpUser(user.getXpUser() + amount);
+        requireNonNegative(amount);
+        user.setXpUser(Math.addExact(user.getXpUser(), amount));
         chatUserRepository.save(user);
         eventPublisher.publish(new XpChangedEvent(userId, amount, reason, null));
     }
@@ -72,9 +90,9 @@ public class CoinService {
                 .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + userId));
     }
 
-    private Wallet getWalletForUpdate(ChatUser user) {
-        return walletRepository.findByIdForUpdate(user.getWallet().getId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "Кошелёк персонажа не найден: " + user.getId()));
+    private void requireNonNegative(long amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("Сумма должна быть неотрицательной");
+        }
     }
 }

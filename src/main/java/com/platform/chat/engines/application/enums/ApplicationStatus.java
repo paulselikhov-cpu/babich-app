@@ -11,5 +11,8 @@ package com.platform.chat.engines.application.enums;
 public enum ApplicationStatus {
     PENDING,
     APPROVED,
-    REJECTED
+    REJECTED,
+    EXPIRED,
+    USED,
+    INVALIDATED
 }

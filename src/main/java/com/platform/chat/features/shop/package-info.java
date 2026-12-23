@@ -1,6 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
                 "chat.domain.chatUser",
+                "chat.domain.city",
                 "chat.domain.location",
                 "chat.domain.wallet",
                 "chat.engines.domainEvent",

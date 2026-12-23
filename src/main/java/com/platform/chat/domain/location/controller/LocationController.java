@@ -5,7 +5,6 @@ import com.platform.chat.domain.location.dto.AddRoomRequest;
 import com.platform.chat.domain.location.dto.LocationTeam;
 import com.platform.chat.domain.location.dto.LocationUsersPagedResponse;
 import com.platform.chat.domain.location.dto.CityLocationAdminResponse;
-import com.platform.chat.domain.location.dto.LocationXpUpdateRequest;
 import com.platform.chat.domain.location.dto.LocationWalletBalanceUpdateRequest;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.location.port.LocationVisitPolicy;
@@ -76,23 +75,6 @@ public class LocationController {
     }
 
     /** Изменить XP локации города. Только ADMIN. */
-    @PutMapping("/city/{cityId}/{locationId}/xp")
-    public ResponseEntity<CityLocationAdminResponse> updateCityLocationXp(
-            @PathVariable Long cityId,
-            @PathVariable Long locationId,
-            @Valid @RequestBody LocationXpUpdateRequest request,
-            Principal principal) {
-        if (isNotAdmin(principal)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-        }
-        return ResponseEntity.ok(locationService.updateCityLocationXp(
-                cityId,
-                locationId,
-                request.xpLocation()
-        ));
-    }
-
-    /** Изменить баланс кошелька локации города. Только ADMIN. */
     @PutMapping("/city/{cityId}/{locationId}/wallet-balance")
     public ResponseEntity<CityLocationAdminResponse> updateCityLocationWalletBalance(
             @PathVariable Long cityId,

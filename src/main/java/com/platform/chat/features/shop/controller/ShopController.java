@@ -10,16 +10,19 @@ import com.platform.chat.features.shop.dto.ShopPurchaseResponse;
 import com.platform.chat.features.shop.dto.ShopRestockRequest;
 import com.platform.chat.features.shop.dto.UseInventoryItemResponse;
 import com.platform.chat.features.shop.dto.UserInventoryItemResponse;
-import com.platform.chat.features.shop.dto.WarehouseRestockQuote;
-import com.platform.chat.features.shop.dto.WarehouseProductResponse;
+import com.platform.chat.features.shop.dto.MarketRestockQuote;
+import com.platform.chat.features.shop.dto.MarketRestockRequest;
 import com.platform.chat.features.shop.service.ShopService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/shops")
@@ -28,6 +31,26 @@ public class ShopController {
     private final ShopService shopService;
     private final ChatUserService chatUserService;
     private final LocationVisitPolicy visits;
+
+    public record ShelfRequest(@NotNull UUID requestId, @Positive long price, long expectedCost) {}
+
+    @GetMapping("/{locationId}/shelves")
+    public ShopService.ShelfOverview shelves(@PathVariable Long locationId, @RequestParam Long characterId,
+                                             Principal principal) {
+        assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
+        return shopService.shelves(locationId, characterId);
+    }
+
+    @PostMapping("/{locationId}/shelves/{catalogItemId}")
+    public ShopService.ShelfOverview configureShelf(@PathVariable Long locationId, @PathVariable Long catalogItemId,
+                                                     @RequestParam Long characterId, @RequestBody @Valid ShelfRequest request,
+                                                     Principal principal) {
+        assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
+        return shopService.configureShelf(locationId, characterId, catalogItemId, request.price(),
+                request.expectedCost(), request.requestId());
+    }
 
     @GetMapping("/catalog")
     public List<CatalogItemResponse> getCatalog() {
@@ -99,37 +122,27 @@ public class ShopController {
         return shopService.restock(locationId, characterId, request);
     }
 
-    @GetMapping("/{locationId}/warehouse-restock-quote")
-    public WarehouseRestockQuote getWarehouseRestockQuote(
+    @GetMapping("/{locationId}/restock")
+    public MarketRestockQuote getRestockQuote(
             @PathVariable Long locationId,
             @RequestParam Long characterId,
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
         visits.requireLocation(characterId, locationId);
-        return shopService.getWarehouseRestockQuote(locationId, characterId);
+        return shopService.getRestockQuote(locationId, characterId);
     }
 
-    @PostMapping("/{locationId}/warehouse-restock")
-    public WarehouseRestockQuote restockFromWarehouse(
+    @PostMapping("/{locationId}/restock")
+    public MarketRestockQuote restockMarket(
             @PathVariable Long locationId,
             @RequestParam Long characterId,
+            @Valid @RequestBody MarketRestockRequest request,
             Principal principal
     ) {
         assertOwnCharacter(principal, characterId);
         visits.requireLocation(characterId, locationId);
-        return shopService.restockFromWarehouse(locationId, characterId);
-    }
-
-    @GetMapping("/warehouses/{locationId}/catalog")
-    public List<WarehouseProductResponse> getWarehouseCatalog(
-            @PathVariable Long locationId,
-            @RequestParam Long characterId,
-            Principal principal
-    ) {
-        assertOwnCharacter(principal, characterId);
-        visits.requireLocation(characterId, locationId);
-        return shopService.getWarehouseCatalog(locationId, characterId);
+        return shopService.restockMarket(locationId, characterId, request);
     }
 
     private void assertOwnCharacter(Principal principal, Long characterId) {

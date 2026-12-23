@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/cities/{cityId}/system-locations/management")
@@ -28,14 +29,23 @@ public class CitySystemLocationController {
         return systemLocationService.getOverview(cityId, actor.getId());
     }
 
-    @PostMapping("/{locationCode}/open")
-    public CitySystemLocationOverview open(
+    @GetMapping("/mint/{placeId}/offer")
+    public CitySystemLocationService.MintOffer mintOffer(
             @PathVariable Long cityId,
-            @PathVariable String locationCode,
+            @PathVariable Long placeId,
             Principal principal
     ) {
         ChatUser actor = requireCityCharacter(cityId, principal);
-        return systemLocationService.open(cityId, actor.getId(), locationCode);
+        return systemLocationService.mintOffer(cityId, actor.getId(), placeId);
+    }
+
+    @PostMapping("/mint/{placeId}")
+    public CitySystemLocationService.MintOpening openMint(
+            @PathVariable Long cityId, @PathVariable Long placeId, @RequestParam long expectedCost,
+            @RequestParam UUID requestId, Principal principal
+    ) {
+        ChatUser actor = requireCityCharacter(cityId, principal);
+        return systemLocationService.openMint(cityId, actor.getId(), placeId, expectedCost, requestId);
     }
 
     @PutMapping("/{locationCode}/director")

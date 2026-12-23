@@ -66,8 +66,8 @@ public class WorldMapController {
     void validateReservations() {
         Set<String> codes = catalog.layout().places().stream().map(MapLayout.Plot::systemCode)
                 .filter(Objects::nonNull).collect(Collectors.toSet());
-        if (!codes.equals(SystemLocationCode.all())) {
-            throw new IllegalStateException("Aurora must reserve a place for each system location");
+        if (!codes.equals(SystemLocationCode.fixedLocations())) {
+            throw new IllegalStateException("Aurora must reserve a place for each fixed system location");
         }
     }
 
@@ -80,6 +80,7 @@ public class WorldMapController {
         if (revisions.length() > 4096) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var character = characters.getChatUserById(characterId);
         var city = cities.findById(character.getCityId()).orElseThrow();
+        int cityLevel = locations.cityHallLevel(city.getId());
         var layout = catalog.layout();
         Map<Long, List<Location>> occupied = locations.findByCityId(city.getId()).stream()
                 .collect(Collectors.groupingBy(location -> location.getPlace().getId()));
@@ -91,7 +92,7 @@ public class WorldMapController {
             var plot = catalog.plot(place.getLayoutKey());
             var building = cityBuildings.get(place.getId());
             return state(place.getId(), plot, firstLocation(occupied.get(place.getId())), membershipIds, building,
-                    city.getCityLevel(), characterId);
+                    cityLevel, characterId);
         }).toList();
         long startPlaceId = lots.stream().filter(place -> {
             Building building = cityBuildings.get(place.getId());
@@ -113,7 +114,7 @@ public class WorldMapController {
                     String revision = revision(rows);
                     sectors.put(zone, new WorldMapResponse.Sector(revision, revision.equals(known.get(zone)) ? null : rows));
                 });
-        return new WorldMapResponse(world.worldId(), city.getId(), city.getCityLevel(), city.getMapVersion(),
+        return new WorldMapResponse(world.worldId(), city.getId(), cityLevel, city.getMapVersion(),
                 layout.version(), cachedLayout ? null : layout, sectors, startPlaceId);
     }
 
@@ -138,7 +139,7 @@ public class WorldMapController {
         Building building = buildings.findByPlaceId(placeId).orElse(null);
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
         return state(place.getId(), catalog.plot(place.getLayoutKey()), location, membershipIds, building,
-                place.getCity().getCityLevel(), characterId);
+                locations.cityHallLevel(character.getCityId()), characterId);
     }
 
     @GetMapping("/api/places/by-location/{code}")
@@ -147,10 +148,11 @@ public class WorldMapController {
             Principal principal, @PathVariable String code, @RequestParam Long characterId) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         var character = characters.getChatUserById(characterId);
+        int cityLevel = locations.cityHallLevel(character.getCityId());
         var location = locations.findByCityIdAndCode(character.getCityId(), code)
                 .filter(candidate -> permissions.hasAccess(candidate, characterId, character.getCityId()))
                 .filter(candidate -> catalog.minimumLevel(catalog.plot(candidate.getPlace().getLayoutKey()))
-                        <= candidate.getCity().getCityLevel())
+                        <= cityLevel)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Адрес не найден"));
         return new WorldMapResponse.LocationAddress(location.getPlace().getId(), location.getId());
     }
@@ -162,13 +164,14 @@ public class WorldMapController {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         if (q.length() > 100) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Запрос слишком длинный");
         var character = characters.getChatUserById(characterId);
+        int cityLevel = locations.cityHallLevel(character.getCityId());
         Set<Long> memberIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
         String code = q.strip().toUpperCase(Locale.ROOT);
         return locations.findByCityId(character.getCityId()).stream()
                 .filter(location -> code.isEmpty() ? memberIds.contains(location.getId()) : location.getCode().startsWith(code))
                 .filter(location -> location.getType() == SYSTEM ? location.isOpen()
                         : !permissions.requiresMembership(location) || memberIds.contains(location.getId()))
-                .filter(this::zoneOpen)
+                .filter(location -> zoneOpen(location, cityLevel))
                 .sorted(java.util.Comparator.comparing(Location::getCode))
                 .limit(30)
                 .map(this::searchAddress).toList();
@@ -182,13 +185,15 @@ public class WorldMapController {
                                                   @Valid @RequestBody Invite invite) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         var location = permissions.joinByInviteCode(invite.code().strip(), characterId).getLocation();
-        if (!zoneOpen(location)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Адрес недоступен");
+        if (!zoneOpen(location, locations.cityHallLevel(location.getCity().getId()))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Адрес недоступен");
+        }
         return searchAddress(location);
     }
 
-    private boolean zoneOpen(Location location) {
+    private boolean zoneOpen(Location location, int cityLevel) {
         return catalog.minimumLevel(catalog.plot(location.getPlace().getLayoutKey()))
-                <= location.getCity().getCityLevel();
+                <= cityLevel;
     }
 
     private WorldMapResponse.SearchAddress searchAddress(Location location) {
@@ -223,6 +228,9 @@ public class WorldMapController {
                     : new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, NONE, null, plot.building(), minimumLevel, false);
         }
         String artwork = SystemLocationCode.GENERAL_MARKET.equals(plot.systemCode()) ? "market" : plot.building();
+        if (location.getType() == SYSTEM && SystemLocationCode.MINT.equals(location.getCode())) {
+            artwork = "mint";
+        }
         if (artwork == null && location.getType() != SYSTEM) {
             artwork = "PRIVATE_HOUSE".equals(location.getTemplate().getCode()) ? "cottage" : "block";
         }

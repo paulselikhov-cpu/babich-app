@@ -3,9 +3,11 @@ package com.platform.chat.features.worldMap;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
+import com.platform.chat.domain.location.port.LocationDebtPolicy;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.service.LocationService;
+import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.worldMap.Building;
 import com.platform.chat.domain.worldMap.BuildingRepository;
 import com.platform.chat.domain.worldMap.MapLayoutCatalog;
@@ -39,9 +41,12 @@ public class BuildingLocationsController {
     private final LocationUserRepository memberships;
     private final LocationService permissions;
     private final MapLayoutCatalog catalog;
+    private final LocationRoles roles;
+    private final LocationDebtPolicy debts;
 
     enum Door { OPEN, CLOSED, AVAILABLE }
-    record Entry(long unitId, int number, Door door, WorldMapResponse.AddressedLocation location) {}
+    record Entry(long unitId, int number, Door door, WorldMapResponse.AddressedLocation location,
+                 boolean canRemoveForDebt) {}
     record BuildingPage(String address, List<Entry> entries, Integer nextCursor) {}
 
     @GetMapping("/api/places/{placeId}/locations")
@@ -57,7 +62,7 @@ public class BuildingLocationsController {
                 .filter(candidate -> candidate.getMode() == Building.Mode.DIRECTORY)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Дом не найден"));
         var plot = catalog.plot(building.getPlace().getLayoutKey());
-        if (catalog.minimumLevel(plot) > building.getPlace().getCity().getCityLevel()) {
+        if (catalog.minimumLevel(plot) > locations.cityHallLevel(character.getCityId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
         if (cursor < 0 || limit < 1 || limit > 50 || q.length() > 100) {
@@ -67,10 +72,13 @@ public class BuildingLocationsController {
         var unitLocations = locations.findByUnitBuildingId(building.getId()).stream()
                 .collect(Collectors.toMap(location -> location.getUnit().getId(), Function.identity()));
         Set<Long> memberLocations = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
+        Set<Long> removable = roles.managesCity(character) ? debts.removableLocations(character.getCityId(),
+                unitLocations.values().stream().filter(location -> location.getType() == LocationType.BUSINESS)
+                        .map(Location::getId).toList()) : Set.of();
         String query = q.strip().toLowerCase(Locale.ROOT);
         var entries = units.findByBuildingIdOrderByNumber(building.getId()).stream()
                 .filter(unit -> unit.getNumber() > cursor)
-                .map(unit -> present(unit, unitLocations.get(unit.getId()), memberLocations))
+                .map(unit -> present(unit, unitLocations.get(unit.getId()), memberLocations, removable))
                 .filter(Objects::nonNull)
                 .filter(entry -> matches(entry, query, type))
                 .limit(limit + 1L)
@@ -80,16 +88,16 @@ public class BuildingLocationsController {
         return new BuildingPage(plot.address(), page, next);
     }
 
-    private Entry present(Unit unit, Location location, Set<Long> memberLocations) {
+    private Entry present(Unit unit, Location location, Set<Long> memberLocations, Set<Long> removable) {
         if (location == null) {
-            return unit.isListed() ? new Entry(unit.getId(), unit.getNumber(), Door.AVAILABLE, null) : null;
+            return unit.isListed() ? new Entry(unit.getId(), unit.getNumber(), Door.AVAILABLE, null, false) : null;
         }
         if (permissions.requiresMembership(location) && !memberLocations.contains(location.getId())) {
-            return new Entry(unit.getId(), unit.getNumber(), Door.CLOSED, null);
+            return new Entry(unit.getId(), unit.getNumber(), Door.CLOSED, null, false);
         }
         var addressed = new WorldMapResponse.AddressedLocation(location.getId(), location.getCode(), location.getName(),
                 location.getType().name());
-        return new Entry(unit.getId(), unit.getNumber(), Door.OPEN, addressed);
+        return new Entry(unit.getId(), unit.getNumber(), Door.OPEN, addressed, removable.contains(location.getId()));
     }
 
     private boolean matches(Entry entry, String query, LocationType type) {

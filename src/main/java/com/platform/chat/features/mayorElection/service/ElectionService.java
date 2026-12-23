@@ -13,12 +13,16 @@ import com.platform.chat.engines.domainEvent.service.DomainEventPublisher;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
+import com.platform.chat.domain.location.enums.SystemLocationCode;
+import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.enums.CivicRole;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.city.repository.CityRepository;
-import com.platform.chat.domain.city.service.CityMayorActivityPolicy;
+import com.platform.chat.domain.city.service.MayorActivity;
+import com.platform.chat.engines.scheduledCheck.CityCheckType;
+import com.platform.chat.engines.scheduledCheck.service.ScheduledCheckService;
 import com.platform.chat.domain.city.service.CitySettingsService;
 
 import com.platform.chat.engines.domainEvent.events.ElectionClosedEvent;
@@ -32,6 +36,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -59,6 +64,9 @@ public class ElectionService {
     private final ChatUserRepository chatUserRepository;
     private final CityRepository cityRepository;
     private final SystemLocationOwnershipService systemLocationOwnershipService;
+    private final MayorActivity mayorActivity;
+    private final ScheduledCheckService scheduledChecks;
+    private final LocationRepository locations;
 
     /**
      * Шаг 1: Инициировать выборы.
@@ -83,20 +91,23 @@ public class ElectionService {
      */
     @Transactional
     public void startInactivityElection(Long cityId, Instant expectedExpiry) {
+        List<ChatUser> mayors = chatUserRepository.lockCityMayors(cityId);
         City city = cityRepository.findByIdForUpdate(cityId)
                 .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
-        Instant lastActivityAt = city.getMayorActivityUpdatedAt();
-        Instant actualExpiry = CityMayorActivityPolicy.expiresAt(
-                city.getMayorActivityPercent(), lastActivityAt);
-        if (actualExpiry == null || !actualExpiry.equals(expectedExpiry)
-                || actualExpiry.isAfter(Instant.now())) {
+        Instant actualExpiry = city.getMayorActivityCheckAt();
+        if (actualExpiry == null || !actualExpiry.equals(expectedExpiry) || expectedExpiry.isAfter(Instant.now())) {
             return;
         }
 
-        List<ChatUser> mayors = chatUserRepository.findByCityIdAndCivicRole(cityId, CivicRole.MAYOR);
         if (mayors.isEmpty()) {
-            city.setMayorActivityUpdatedAt(null);
-            city.setMayorActivityPercent(0.0);
+            return;
+        }
+        locations.findByCityIdAndCode(cityId, SystemLocationCode.CITY_HALL)
+                .flatMap(hall -> locations.lockById(hall.getId())).orElseThrow();
+        if (mayorActivity.snapshot(city, expectedExpiry).met()) {
+            Instant nextCheck = expectedExpiry.plus(1, ChronoUnit.DAYS);
+            city.setMayorActivityCheckAt(nextCheck);
+            scheduledChecks.schedule(CityCheckType.MAYOR_ACTIVITY_EXPIRED, City.class.getSimpleName(), cityId, nextCheck);
             return;
         }
 
@@ -106,7 +117,7 @@ public class ElectionService {
         });
         chatUserRepository.saveAll(mayors);
         city.setMayorActivityUpdatedAt(null);
-        city.setMayorActivityPercent(0.0);
+        city.setMayorActivityCheckAt(null);
         cityRepository.save(city);
 
         Poll poll = pollService.createMayorElection(cityId, null);

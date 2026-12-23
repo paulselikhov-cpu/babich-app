@@ -168,8 +168,7 @@ public class NotificationEventListener {
         String statusText = event.getStatus() != null ? event.getStatus() : "UNKNOWN";
         // родительный падеж: «Ваша заявка на получение паспорта одобрена»
         String typePhrase = switch (appType) {
-            case "BUY_FIRST_LOCATION" -> "на покупку первого жилья";
-            case "REGISTER_PASSPORT" -> "на получение паспорта";
+            case "BUY_BUSINESS" -> "на покупку бизнеса";
             default -> "№" + event.getApplicationId();
         };
         String title = switch (statusText) {

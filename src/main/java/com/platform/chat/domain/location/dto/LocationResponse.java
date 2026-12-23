@@ -1,7 +1,6 @@
 package com.platform.chat.domain.location.dto;
 
 import com.platform.chat.domain.location.entity.Location;
-import com.platform.chat.domain.location.enums.LocationLevel;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import com.platform.chat.domain.location.enums.LocationType;
 import lombok.Data;
@@ -24,10 +23,8 @@ public class LocationResponse {
     private LocalDateTime createdAt;
     private String templateName;
     private String templateImageUrl;
-    private Long xpLocation;
     private Long walletBalance;
     private Integer locationLevel;
-    private Long xpThreshold;
 
     // роль текущего пользователя в этой локации
     private String memberRole;
@@ -66,13 +63,9 @@ public class LocationResponse {
     }
 
     private static void setLocationDetails(Location location, LocationResponse dto) {
-        long xp = location.getXpLocation() == null ? 0L : location.getXpLocation();
-        LocationLevel level = LocationLevel.fromXp(xp);
         dto.setTemplateImageUrl(location.getTemplate() != null
                 ? location.getTemplate().getImageUrl() : null);
-        dto.setXpLocation(xp);
         dto.setWalletBalance(location.getWallet().getBalance());
-        dto.setLocationLevel(level.getLevelNumber());
-        dto.setXpThreshold(level.getNextLevelXpThreshold());
+        dto.setLocationLevel(location.getLocationLevel());
     }
 }

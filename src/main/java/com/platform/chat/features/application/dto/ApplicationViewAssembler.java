@@ -2,6 +2,11 @@ package com.platform.chat.features.application.dto;
 
 import com.platform.auth.service.UserService;
 import com.platform.chat.engines.application.dto.ApplicationSummary;
+import com.platform.chat.domain.location.dto.BusinessPurchaseOffer;
+import com.platform.chat.domain.location.enums.LocationType;
+import com.platform.chat.domain.location.entity.Location;
+import com.platform.chat.domain.location.repository.LocationRepository;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -23,8 +28,10 @@ import java.util.Objects;
 public class ApplicationViewAssembler {
 
     private final UserService userService;
+    private final ObjectMapper json;
+    private final LocationRepository locations;
 
-    public List<ApplicationView> assemble(List<ApplicationSummary> applications) {
+    public List<ApplicationView> assemble(Long cityId, List<ApplicationSummary> applications) {
         if (applications.isEmpty()) {
             return List.of();
         }
@@ -36,8 +43,14 @@ public class ApplicationViewAssembler {
                         .distinct()
                         .toList());
 
-        return applications.stream()
-                .map(application -> ApplicationView.from(application, usernamesById.get(application.userId())))
-                .toList();
+        long total = locations.countByCityIdAndType(cityId, LocationType.BUSINESS);
+        Map<Long, List<String>> stores = new java.util.HashMap<>();
+        return applications.stream().map(application -> {
+            var offer = json.readValue(application.payload(), BusinessPurchaseOffer.class);
+            var owned = stores.computeIfAbsent(application.userId(), userId ->
+                    locations.findByCityIdAndOwnerUserIdAndTypeOrderById(cityId, userId, LocationType.BUSINESS)
+                            .stream().map(Location::getName).toList());
+            return ApplicationView.from(application, usernamesById.get(application.userId()), offer, owned, total + 1);
+        }).toList();
     }
 }

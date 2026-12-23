@@ -5,6 +5,9 @@ import com.platform.chat.engines.application.enums.ApplicationStatus;
 import com.platform.chat.engines.application.enums.ApplicationType;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.List;
+import com.platform.chat.domain.location.dto.BusinessPurchaseOffer;
 
 /**
  * Гражданская заявка для модерации: данные заявки + имя (username) заявителя.
@@ -23,10 +26,16 @@ public record ApplicationView(
         LocalDateTime createdAt,
         LocalDateTime processedAt,
         Long userId,
-        String applicantUsername
+        String applicantUsername,
+        Instant deadline,
+        BusinessPurchaseOffer offer,
+        List<String> ownedStores,
+        long storesAfter,
+        long cityStoresAfter
 ) {
 
-    public static ApplicationView from(ApplicationSummary summary, String applicantUsername) {
+    public static ApplicationView from(ApplicationSummary summary, String applicantUsername, BusinessPurchaseOffer offer,
+                                       List<String> ownedStores, long cityStoresAfter) {
         return new ApplicationView(
                 summary.id(),
                 summary.type(),
@@ -35,6 +44,11 @@ public record ApplicationView(
                 summary.createdAt(),
                 summary.processedAt(),
                 summary.userId(),
-                applicantUsername);
+                applicantUsername,
+                summary.deadline(),
+                offer,
+                ownedStores,
+                ownedStores.size() + 1,
+                cityStoresAfter);
     }
 }

@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class SocialService {
+public class SocialService implements com.platform.chat.domain.chatUser.port.DevelopmentFriendships {
     private static final int PAGE_SIZE = 30;
     private static final PageRequest PAGE = PageRequest.of(0, PAGE_SIZE + 1);
 
@@ -113,6 +113,7 @@ public class SocialService {
     }
 
     @Transactional
+    @Override
     public void ensureDevelopmentFriendship(long initiator, long target) {
         Pair pair = pair(initiator, target);
         LockedPair locked = lockPair(pair);

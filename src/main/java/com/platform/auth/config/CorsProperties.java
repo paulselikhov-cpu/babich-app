@@ -14,6 +14,7 @@ import java.util.List;
  */
 @Data
 @Component
+@org.springframework.modulith.NamedInterface("cors")
 @ConfigurationProperties(prefix = "cors")
 public class CorsProperties {
     private List<String> allowedOrigins;

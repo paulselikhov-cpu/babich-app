@@ -30,7 +30,7 @@ class ApplicationHandlerRegistryTest {
 
             @Override
             public ApplicationDecision resolve(Application application) {
-                return ApplicationDecision.approved(ApplicationMessageKey.PASSPORT_ISSUED);
+                return ApplicationDecision.approved(ApplicationMessageKey.BUSINESS_PERMITTED);
             }
         };
     }
@@ -38,34 +38,34 @@ class ApplicationHandlerRegistryTest {
     @Test
     void buildsMapFromInjectedHandlers() {
         ApplicationHandlerRegistry registry = new ApplicationHandlerRegistry(
-                List.of(handler(ApplicationType.REGISTER_PASSPORT)));
+                List.of(handler(ApplicationType.BUY_BUSINESS)));
 
         registry.buildHandlerMap();
 
-        assertThat(registry.supports(ApplicationType.REGISTER_PASSPORT)).isTrue();
-        assertThat(registry.get(ApplicationType.REGISTER_PASSPORT).getType())
-                .isEqualTo(ApplicationType.REGISTER_PASSPORT);
+        assertThat(registry.supports(ApplicationType.BUY_BUSINESS)).isTrue();
+        assertThat(registry.get(ApplicationType.BUY_BUSINESS).getType())
+                .isEqualTo(ApplicationType.BUY_BUSINESS);
     }
 
     @Test
     void duplicateHandlerForSameTypeFailsFastOnStartup() {
         ApplicationHandlerRegistry registry = new ApplicationHandlerRegistry(
-                List.of(handler(ApplicationType.REGISTER_PASSPORT),
-                        handler(ApplicationType.REGISTER_PASSPORT)));
+                List.of(handler(ApplicationType.BUY_BUSINESS),
+                        handler(ApplicationType.BUY_BUSINESS)));
 
         assertThatThrownBy(registry::buildHandlerMap)
                 .isInstanceOf(DuplicateApplicationHandlerException.class)
-                .hasMessageContaining("REGISTER_PASSPORT");
+                .hasMessageContaining("BUY_BUSINESS");
     }
 
     @Test
     void missingHandlerForTypeIsReportedExplicitly() {
         ApplicationHandlerRegistry registry = new ApplicationHandlerRegistry(
-                List.of(handler(ApplicationType.REGISTER_PASSPORT)));
+                List.of());
         registry.buildHandlerMap();
 
-        assertThatThrownBy(() -> registry.get(ApplicationType.BUY_FIRST_LOCATION))
+        assertThatThrownBy(() -> registry.get(ApplicationType.BUY_BUSINESS))
                 .isInstanceOf(ApplicationHandlerMissingException.class)
-                .hasMessageContaining("BUY_FIRST_LOCATION");
+                .hasMessageContaining("BUY_BUSINESS");
     }
 }

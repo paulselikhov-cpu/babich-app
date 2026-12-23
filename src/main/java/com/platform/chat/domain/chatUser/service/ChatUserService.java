@@ -14,6 +14,7 @@ import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.location.service.SystemLocationOwnershipService;
 import com.platform.chat.domain.wallet.entity.Wallet;
+import com.platform.chat.domain.wallet.port.WalletCorrectionPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
@@ -36,6 +37,7 @@ public class ChatUserService {
     private final PersonLevelService personLevelService;
     private final CityRepository cityRepository;
     private final SystemLocationOwnershipService systemLocationOwnershipService;
+    private final WalletCorrectionPort walletCorrection;
 
     // получить всех персонажей
     public List<ChatUser> getAllChatUsers() {
@@ -225,7 +227,8 @@ public class ChatUserService {
             }
         }
         if (request.coinBalance() != null) {
-            character.getWallet().setBalance(request.coinBalance());
+            walletCorrection.setBalance(character.getCityId(), character.getWallet().getId(),
+                    character.getId(), request.coinBalance());
         }
         if (request.energy() != null) {
             character.setEnergy(request.energy());
@@ -267,23 +270,6 @@ public class ChatUserService {
                         || character.getRole() == ChatRole.MODERATOR)
                 .findFirst()
                 .orElseThrow(() -> new AccessDeniedException("Нет прав сотрудника платформы"));
-    }
-
-    /**
-     * Выдать персонажу паспорт — одобрение заявки REGISTER_PASSPORT.
-     * Единственная точка простановки {@code passportId} и перевода персонажа
-     * модуль заявок вызывает её вместо прямого обращения в
-     * {@code ChatUserRepository}.
-     *
-     * @return сохранённый персонаж
-     */
-    @Transactional
-    public ChatUser issuePassport(Long characterId, String passportId) {
-        ChatUser character = chatUserRepository.findById(characterId)
-                .orElseThrow(() -> new RuntimeException("Персонаж не найден: " + characterId));
-        character.setPassportId(passportId);
-        log.info("Паспорт выдан: characterId={}, passportId={}", characterId, passportId);
-        return chatUserRepository.save(character);
     }
 
     /** Аккаунт с «боевым» именем администратора автоматически получает роль ADMIN. */

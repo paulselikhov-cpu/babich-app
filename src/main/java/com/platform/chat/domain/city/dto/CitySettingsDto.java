@@ -21,26 +21,8 @@ public record CitySettingsDto(
         int recallAliveWindowDays,
         @Min(1) @Max(100)
         int recallQuorumPercent,
-        @Min(0) @Max(1_000_000_000)
-        long shopUnlockCost,
-        @Min(0) @Max(100)
-        int shopTaxPercent,
-        @Min(1) @Max(168)
-        int shopTaxCooldownHours,
-        @Min(0) @Max(1_000_000_000)
-        long warehouseUnlockCost,
-        @Min(1) @Max(100)
-        int warehouseUnlockRequiredLevel,
-        @Min(1) @Max(1000)
-        int warehouseRestockBatchSize,
-        @Min(1) @Max(100)
-        int warehouseRestockCostPercent,
         @Min(1) @Max(1000)
         int breadRewardQuantity,
-        @Min(0) @Max(1000)
-        int breadRewardXp,
-        @Min(0) @Max(100)
-        int breadRewardActivityPercent,
         @Min(1) @Max(168)
         int breadCooldownHours
 ) {

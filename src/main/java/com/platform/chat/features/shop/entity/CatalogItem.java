@@ -27,5 +27,8 @@ public abstract class CatalogItem {
     @Column(nullable = false, length = 2048)
     private String image;
 
+    @Column(name = "base_price", nullable = false)
+    private long basePrice;
+
     public abstract CatalogItemType getType();
 }

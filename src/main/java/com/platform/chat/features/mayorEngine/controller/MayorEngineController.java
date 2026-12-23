@@ -15,9 +15,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.security.Principal;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/cities/{cityId}/mayor-engine")
@@ -38,16 +40,12 @@ public class MayorEngineController {
     public MayorEngineOverview levelUp(
             @PathVariable Long cityId,
             @PathVariable Integer targetLevel,
+            @RequestParam long expectedCost,
+            @RequestParam UUID requestId,
             Principal principal
     ) {
-        requireMayor(cityId, principal);
-        return mayorEngineService.levelUp(cityId, targetLevel);
-    }
-
-    @PostMapping("/daily-actions/collect-taxes")
-    public MayorEngineOverview collectTaxes(@PathVariable Long cityId, Principal principal) {
         ChatUser mayor = requireMayor(cityId, principal);
-        return mayorEngineService.collectTaxes(cityId, mayor.getId());
+        return mayorEngineService.levelUp(cityId, mayor.getId(), targetLevel, expectedCost, requestId);
     }
 
     @PostMapping("/daily-actions/distribute-bread")

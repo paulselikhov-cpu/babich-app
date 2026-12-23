@@ -5,11 +5,11 @@ import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.service.ChatUserService;
 
 import com.platform.chat.engines.application.dto.ApplicationSummary;
+import com.platform.chat.engines.application.enums.ApplicationStatus;
 import com.platform.chat.engines.application.service.ApplicationQueryService;
 
 import com.platform.chat.features.application.dto.ApplicationView;
 import com.platform.chat.features.application.dto.ApplicationViewAssembler;
-import com.platform.chat.features.application.service.ApplicationSubmissionService;
 import com.platform.chat.features.application.service.ApplicationModerationService;
 
 import lombok.RequiredArgsConstructor;
@@ -33,21 +33,12 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ApplicationController {
 
-    private static final String DEFAULT_REJECT_REASON = "Отклонено по решению сотрудника мэрии";
 
     private final LocationRoles roles;
-    private final ApplicationSubmissionService submissionService;
     private final ApplicationModerationService moderationService;
     private final ApplicationQueryService queryService;
     private final ApplicationViewAssembler viewAssembler;
     private final ChatUserService chatUserService;
-
-    @PostMapping("/register-passport")
-    public ResponseEntity<ApplicationSummary> registerPassport(
-            @RequestParam Long characterId, Principal principal) {
-        ChatUser character = requireCharacter(principal, characterId);
-        return ResponseEntity.ok(submissionService.submitPassport(character));
-    }
 
     /** Одобрить заявку сотрудником мэрии, модератором или администратором. */
     @PostMapping("/{id}/approve")
@@ -62,37 +53,36 @@ public class ApplicationController {
     @PostMapping("/{id}/reject")
     public ResponseEntity<ApplicationSummary> rejectApplication(
             @PathVariable Long id,
-            @RequestParam(defaultValue = DEFAULT_REJECT_REASON) String reason,
+            @RequestParam String reason,
             Principal principal) {
         ChatUser resolver = requireResolver(principal, id);
         return ResponseEntity.ok(ApplicationSummary.from(moderationService.reject(id, reason, resolver)));
     }
 
     @GetMapping("/my")
-    public ResponseEntity<List<ApplicationSummary>> getMyApplications(
+    public ResponseEntity<List<ApplicationView>> getMyApplications(
             @RequestParam Long characterId, Principal principal) {
         ChatUser character = requireCharacter(principal, characterId);
-        return ResponseEntity.ok(queryService.getMyApplications(
-                character.getUserId(), character.getCityId()));
+        return ResponseEntity.ok(viewAssembler.assemble(character.getCityId(), queryService.getMyApplications(
+                character.getUserId(), character.getCityId())));
     }
 
     /**
      * Мэр видит заявки своего города; ADMIN/MODERATOR — заявки всех городов.
      */
-    @GetMapping("/all")
-    public ResponseEntity<List<ApplicationView>> getAllApplications(
-            @RequestParam Long characterId, Principal principal) {
+    @GetMapping("/city")
+    public ResponseEntity<ApplicationPage> getAllApplications(
+            @RequestParam Long characterId, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(required = false) ApplicationStatus status, Principal principal) {
         ChatUser actor = requireCharacter(principal, characterId);
-        List<ApplicationSummary> applications;
-        if (chatUserService.isPlatformStaff(principal.getName())) {
-            applications = queryService.getAllApplications();
-        } else if (roles.managesCity(actor)) {
-            applications = moderationService.getApplicationsByCityId(actor.getCityId());
-        } else {
-            throw new AccessDeniedException("Доступно только директору мэрии своего города и сотрудникам платформы");
+        if (!roles.managesCity(actor)) {
+            throw new AccessDeniedException("Доступно только мэру");
         }
-        return ResponseEntity.ok(viewAssembler.assemble(applications));
+        var slice = moderationService.getApplicationsByCityId(actor.getCityId(), status, page);
+        return ResponseEntity.ok(new ApplicationPage(viewAssembler.assemble(actor.getCityId(), slice.getContent()), slice.hasNext()));
     }
+
+    public record ApplicationPage(List<ApplicationView> entries, boolean hasNext) {}
 
     /**
      * Персонаж текущего запроса.
@@ -114,10 +104,6 @@ public class ApplicationController {
         if (principal == null) {
             throw new AccessDeniedException("Требуется авторизация");
         }
-        if (chatUserService.isPlatformStaff(principal.getName())) {
-            return chatUserService.getPlatformStaffCharacter(principal.getName());
-        }
-
         Long cityId = moderationService.getApplicationCityId(applicationId);
         ChatUser actor = chatUserService.getChatUserByUserNameAndCity(
                 principal.getName(), cityId);

@@ -26,10 +26,8 @@ import com.platform.chat.domain.worldMap.Place;
 import com.platform.chat.domain.worldMap.PlaceRepository;
 import com.platform.chat.engines.chatRoom.repository.MessageRepository;
 import com.platform.chat.engines.chatRoom.service.MessageService;
-import com.platform.chat.engines.application.enums.ApplicationType;
-import com.platform.chat.engines.application.service.ApplicationService;
-import com.platform.chat.features.social.SocialService;
-import com.platform.chat.features.direct.DirectService;
+import com.platform.chat.domain.chatUser.port.DevelopmentFriendships;
+import com.platform.chat.domain.chatUser.port.DevelopmentDirectMessages;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
@@ -73,9 +71,9 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private final MessageRepository messageRepository;
     private final MessageService messageService;
     private final PasswordEncoder passwordEncoder;
-    private final ApplicationService applications;
-    private final SocialService social;
-    private final DirectService direct;
+    private final com.platform.chat.domain.wallet.port.WalletCorrectionPort walletCorrection;
+    private final DevelopmentFriendships social;
+    private final DevelopmentDirectMessages direct;
     private final PlaceRepository places;
     private final MapLayoutCatalog map;
 
@@ -122,7 +120,7 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         }
         social.ensureDevelopmentFriendship(joksCharacter.getId(), kisskaCharacter.getId());
         locationService.createDevelopmentNeighbor(freeHomeTemplate().getId(), kisskaCharacter.getId());
-        seedMayorScenario(city, joksCharacter, kisskaCharacter);
+        seedMayorScenario(city, joksCharacter);
 
         seedMessages(city, joksCharacter, kisskaCharacter,
                 SystemLocationCode.CITY_HALL, RoomCode.CITY_HALL_RECEPTION, CITY_HALL_TEST_MESSAGES_PER_AUTHOR);
@@ -135,12 +133,10 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
     private void seedSocial(City central, String password) {
         ChatUser first = ensureSocialCharacter(central, "social-one", "Леонид", password);
         ChatUser second = ensureSocialCharacter(central, "social-two", "Ирина", password);
-        social.change(first.getUsername(), first.getId(), second.getId(), SocialService.Action.REQUEST);
-        social.change(second.getUsername(), second.getId(), first.getId(), SocialService.Action.ACCEPT);
-        long conversation = direct.open(first.getUsername(), first.getId(), second.getId()).id();
-        direct.send(first.getUsername(), first.getId(), conversation,
+        social.ensureDevelopmentFriendship(first.getId(), second.getId());
+        direct.seedDevelopmentMessage(first, second.getId(),
                 UUID.fromString("e64385d5-8238-43ef-ac20-6550c980bc53"), "[DEV TEST] Привет, Ирина!");
-        direct.send(second.getUsername(), second.getId(), conversation,
+        direct.seedDevelopmentMessage(second, first.getId(),
                 UUID.fromString("a6bc240e-39c1-4f33-a58d-b624c0a7a370"), "[DEV TEST] Привет, Леонид!");
 
         City other = cityRepository.findByCode("DEV_SOCIAL").orElseGet(() -> {
@@ -174,21 +170,14 @@ public class DevelopmentAccountInitializer implements ApplicationRunner {
         return ensureCharacter(ensureAccount(username, username + "@local.test", password), city, name);
     }
 
-    private void seedMayorScenario(City city, ChatUser mayor, ChatUser applicant) {
+    private void seedMayorScenario(City city, ChatUser mayor) {
         if (!environment.getProperty("BABICH_DEVELOPMENT_MAYOR_LEVEL_UP", Boolean.class, false)
-                || city.getCityLevel() != 1 || city.getCityXp() != 0) return;
+                || locationRepository.cityHallLevel(city.getId()) != 1 || city.getMayorActivityUpdatedAt() != null) return;
 
         mayor.setCivicRole(CivicRole.MAYOR);
         ownership.assignMayorOwnership(city.getId(), mayor);
-        var office = locationRepository.findByCityIdAndCode(city.getId(), SystemLocationCode.CITY_HALL)
-                .orElseThrow();
-        office.getWallet().setBalance(Math.max(5000, office.getWallet().getBalance()));
-        for (int i = 0; i < 3; i++) {
-            var application = applications.createPendingApplication(applicant.getUserId(), applicant.getId(), city.getId(),
-                    ApplicationType.REGISTER_PASSPORT, "{}");
-            applications.rejectApplication(application.getId(), "Заявка отклонена в тестовом сценарии",
-                    mayor.getId(), city.getId(), true);
-        }
+        var office = locationRepository.findByCityIdAndCode(city.getId(), SystemLocationCode.CITY_HALL).orElseThrow();
+        walletCorrection.setBalance(city.getId(), office.getWallet().getId(), office.getId(), 5000);
     }
 
     private void ensureHome(ChatUser character) {

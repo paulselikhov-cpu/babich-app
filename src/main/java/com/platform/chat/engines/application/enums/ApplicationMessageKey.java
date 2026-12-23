@@ -5,8 +5,7 @@ import lombok.Getter;
 @Getter
 public enum ApplicationMessageKey {
     CHARACTER_NOT_FOUND("application.character.not-found"),
-    PASSPORT_ALREADY_EXISTS("application.passport.already-exists"),
-    PASSPORT_ISSUED("application.passport.issued"),
+    BUSINESS_PERMITTED("application.business.approved"),
     CANCELED("application.canceled"),
     APPLICATION_ALREADY_PENDING("application.already-pending");
 

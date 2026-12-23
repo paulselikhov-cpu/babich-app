@@ -71,6 +71,10 @@ public interface ChatUserRepository extends JpaRepository<ChatUser, Long> {
 
     List<ChatUser> findByCityIdAndCivicRole(Long cityId, CivicRole civicRole);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from ChatUser c where c.cityId = :cityId and c.civicRole = MAYOR order by c.id")
+    List<ChatUser> lockCityMayors(@Param("cityId") Long cityId);
+
     Optional<ChatUser> findFirstByCityIdAndCivicRole(Long cityId, CivicRole civicRole);
 
     boolean existsByCityIdAndCivicRoleAndIdNot(Long cityId, CivicRole civicRole, Long id);

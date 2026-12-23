@@ -49,6 +49,7 @@ class MapPurchaseServiceTest {
     @Mock private LocationPaymentPort payment;
     @Mock private PurchaseReceiptRepository receipts;
     @Mock private MapLayoutCatalog layout;
+    @Mock private BusinessPermits permits;
     @Mock private Place place;
     @Spy private ObjectMapper json = new ObjectMapper();
 
@@ -76,7 +77,7 @@ class MapPurchaseServiceTest {
         ReflectionTestUtils.setField(wallet, "id", 3L);
         character.setWallet(wallet);
         var city = new City();
-        city.setCityLevel(1);
+        city.setId(2L);
         var plot = new MapLayout.Plot("lot", "zone", "Address", null, null, List.of(), "node", null);
         var template = new LocationTemplate();
         template.setId(5L);
@@ -94,7 +95,7 @@ class MapPurchaseServiceTest {
         }
 
         var request = new MapPurchaseController.Purchase(9, null, offerId, "100", UUID.randomUUID(),
-                "MY_HOME", "Мой дом", null, true, null);
+                "MY_HOME", "Мой дом", null, true, null, null);
 
         assertThatThrownBy(() -> service.purchase(7L, request))
                 .isInstanceOfSatisfying(ResponseStatusException.class, error -> {

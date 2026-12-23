@@ -16,6 +16,8 @@
         allowedDependencies = {
                 "auth::userService",
                 "chat.domain.chatUser",
+                "chat.domain.city",
+                "chat.domain.location",
                 "chat.engines.application",
                 "chat.engines.application::ApplicationType",
                 "chat.engines.domainEvent"

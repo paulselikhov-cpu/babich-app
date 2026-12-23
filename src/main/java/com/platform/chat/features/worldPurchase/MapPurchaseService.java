@@ -4,6 +4,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.service.CityMapChanges;
 import com.platform.chat.domain.location.entity.LocationTemplate;
+import com.platform.chat.domain.location.dto.BusinessPurchaseOffer;
 import com.platform.chat.domain.location.enums.LocationType;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
 import com.platform.chat.domain.location.port.LocationVisitPolicy;
@@ -12,6 +13,8 @@ import com.platform.chat.domain.location.repository.LocationTemplateRepository;
 import com.platform.chat.domain.location.service.LocationService;
 import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.domain.worldMap.*;
+import com.platform.chat.engines.application.dto.ApplicationSummary;
+import com.platform.chat.engines.economy.service.EconomyCommands;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,7 +35,7 @@ class MapPurchaseService {
     enum Kind { PRIVATE, PUBLIC, BUSINESS, BUILDING }
     record Offer(String id, Kind kind, Long templateId, String title, long price, String version, Integer units, List<OfferRoom> rooms) {}
     record OfferRoom(Long id, String name) {}
-    record Offers(long balance, List<Offer> offers) {}
+    record Offers(long balance, List<Offer> offers, List<BusinessPermits.Permit> permits) {}
     record Result(long placeId, Long buildingId, Long locationId, String code, long balance) {}
     record Slot(long id, int number, boolean listed, boolean occupied) {}
     record Management(long id, String address, int floors, List<Slot> slots) {}
@@ -56,13 +59,33 @@ class MapPurchaseService {
     private final MapLayoutCatalog layout;
     private final CityMapChanges mapChanges;
     private final ObjectMapper json;
+    private final BusinessPermits permits;
+    private final EconomyCommands commands;
 
     @Transactional(readOnly = true)
     public Offers offers(Long characterId, Long placeId, Long unitId) {
         ChatUser character = characters.findById(characterId).orElseThrow(MapPurchaseService::missing);
         Place place = places.findByIdAndCityId(placeId, character.getCityId()).orElseThrow(MapPurchaseService::missing);
         Unit unit = unitId == null ? null : units.findByIdAndPlaceId(unitId, placeId).orElseThrow(MapPurchaseService::missing);
-        return new Offers(character.getWallet().getBalance(), availableOffers(place, unit));
+        return new Offers(character.getWallet().getBalance(), availableOffers(place, unit),
+                permits.active(character, placeId, unitId));
+    }
+
+    @Transactional
+    public ApplicationSummary submitBusinessApplication(Long characterId, MapPurchaseController.BusinessApplication request) {
+        return commands.execute(characterId, request.requestId(), "business:application:" + request.placeId() + ":"
+                        + request.unitId() + ":" + request.offerId() + ":" + request.priceVersion(),
+                ApplicationSummary.class, character -> {
+            var place = places.lockInCity(request.placeId(), character.getCityId()).orElseThrow(MapPurchaseService::missing);
+            var unit = request.unitId() == null ? null
+                    : units.lockInPlace(request.unitId(), place.getId()).orElseThrow(MapPurchaseService::missing);
+            var offer = availableOffers(place, unit).stream()
+                    .filter(candidate -> candidate.kind() == Kind.BUSINESS && candidate.id().equals(request.offerId())
+                            && candidate.version().equals(request.priceVersion()))
+                    .findFirst().orElseThrow(() -> conflict("Предложение изменилось"));
+            return permits.submit(character, new BusinessPurchaseOffer(place.getId(), request.unitId(), offer.id(),
+                    layout.plot(place.getLayoutKey()).address(), offer.price()));
+        });
     }
 
     @Transactional
@@ -80,10 +103,13 @@ class MapPurchaseService {
                 : units.lockInPlace(request.unitId(), place.getId()).orElseThrow(MapPurchaseService::missing);
         visits.requirePurchasePosition(characterId, place.getId());
         var offer = availableOffers(place, unit).stream().filter(candidate -> candidate.id().equals(request.offerId())
-                        && candidate.version().equals(request.priceVersion()))
+                        && (candidate.kind() == Kind.BUSINESS || candidate.version().equals(request.priceVersion())))
                 .findFirst().orElseThrow(() -> conflict("Предложение изменилось"));
+        long price = offer.kind() == Kind.BUSINESS
+                ? permits.consume(character, request.permitId(), place.getId(), request.unitId(), offer.id())
+                : offer.price();
         var wallet = wallets.findByIdForUpdate(character.getWallet().getId()).orElseThrow();
-        if (wallet.getBalance() < offer.price()) throw conflict("Недостаточно монет");
+        if (wallet.getBalance() < price) throw conflict("Недостаточно монет");
 
         Long buildingId;
         Long locationId = null;
@@ -91,13 +117,13 @@ class MapPurchaseService {
         if (offer.kind() == Kind.BUILDING) {
             var slots = buildingService.createDirectory(place, characterId, 9, UNIT_COUNT, false);
             buildingId = slots.getFirst().getBuilding().getId();
-            payment.chargeBuildingPurchase(characterId, offer.price(), buildingId);
+            payment.chargeBuildingPurchase(characterId, price, buildingId);
         } else {
             validateDraft(request);
             boolean publicLocation = offer.kind() != Kind.PRIVATE;
             var type = offer.kind() == Kind.BUSINESS ? LocationType.BUSINESS : LocationType.DEFAULT;
             var location = locationService.createPurchasedLocation(offer.templateId(), characterId, place.getId(), unit,
-                    request.code(), request.name().strip(), request.description(), publicLocation, type, request.roomCodes());
+                    request.code(), request.name().strip(), request.description(), publicLocation, type, request.roomCodes(), price);
             buildingId = location.getUnit().getBuilding().getId();
             locationId = location.getId();
             code = location.getCode();
@@ -105,6 +131,7 @@ class MapPurchaseService {
         var saved = receipts.save(new PurchaseReceipt(characterId, request.requestId(), fingerprint, place.getId(),
                 buildingId, locationId, code, wallet.getBalance()));
         mapChanges.changed(place.getCity().getId());
+        permits.invalidateOccupied(place.getCity().getId(), place.getId(), request.unitId());
         return result(saved);
     }
 
@@ -134,7 +161,7 @@ class MapPurchaseService {
 
     private List<Offer> availableOffers(Place place, Unit unit) {
         var plot = layout.plot(place.getLayoutKey());
-        if (plot.reservedForSystem() || layout.minimumLevel(plot) > place.getCity().getCityLevel()) return List.of();
+        if (plot.reservedForSystem() || layout.minimumLevel(plot) > locations.cityHallLevel(place.getCity().getId())) return List.of();
         if (unit == null) {
             if (plot.building() != null || buildings.findByPlaceId(place.getId()).isPresent()
                     || locations.existsByPlaceId(place.getId())) return List.of();

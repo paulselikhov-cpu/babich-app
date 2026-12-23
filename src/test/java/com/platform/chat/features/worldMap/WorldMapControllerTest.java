@@ -55,7 +55,8 @@ class WorldMapControllerTest {
         when(home.getLayoutKey()).thenReturn(catalog.layout().homeKey());
         when(home.getId()).thenReturn(20L);
         when(places.findAllByCityId(3L)).thenReturn(List.of(square, home));
-        city.setCityLevel(catalog.minimumLevel(catalog.plot(home.getLayoutKey())));
+        int homeLevel = catalog.minimumLevel(catalog.plot(catalog.layout().homeKey()));
+        when(locations.cityHallLevel(city.getId())).thenReturn(homeLevel);
 
         var location = new Location();
         location.setId(30L);
@@ -101,7 +102,7 @@ class WorldMapControllerTest {
         when(home.getId()).thenReturn(15L);
         when(home.getLayoutKey()).thenReturn(catalog.layout().homeKey());
         var city = new City();
-        city.setCityLevel(1);
+        when(locations.cityHallLevel(3L)).thenReturn(catalog.minimumLevel(catalog.plot(catalog.layout().homeKey())));
         when(home.getCity()).thenReturn(city);
         when(places.findByIdAndCityId(15L, 3L)).thenReturn(Optional.of(home));
         var location = new Location();

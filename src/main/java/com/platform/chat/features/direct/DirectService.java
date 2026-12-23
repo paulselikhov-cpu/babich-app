@@ -22,7 +22,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class DirectService {
+public class DirectService implements com.platform.chat.domain.chatUser.port.DevelopmentDirectMessages {
     private static final int SIZE = 30;
     private static final int MAX_ACTION_MESSAGES = 100;
     private static final PageRequest PAGE = PageRequest.of(0, SIZE + 1);
@@ -47,6 +47,13 @@ public class DirectService {
     public Opened open(String username, long viewer, long target) {
         own(username, viewer);
         return new Opened(openWithFriend(viewer, target).getId());
+    }
+
+    @Override
+    @Transactional
+    public void seedDevelopmentMessage(ChatUser sender, long recipientId, UUID key, String content) {
+        long conversation = open(sender.getUsername(), sender.getId(), recipientId).id();
+        send(sender.getUsername(), sender.getId(), conversation, key, content);
     }
 
     private DirectConversation openWithFriend(long viewer, long target) {

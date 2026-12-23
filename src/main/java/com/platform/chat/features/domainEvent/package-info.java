@@ -19,6 +19,7 @@
 @ApplicationModule(
         allowedDependencies = {
                 "chat.domain.chatUser",
+                "chat.domain.location",
                 "chat.engines.domainEvent",
                 "chat.engines.transactionLog",
                 "chat.engines.notification",

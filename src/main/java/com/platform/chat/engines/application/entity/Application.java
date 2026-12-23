@@ -5,6 +5,8 @@ import com.platform.chat.engines.application.enums.ApplicationType;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Гражданская заявка. Обрабатывается соответствующим ApplicationHandler
@@ -16,7 +18,11 @@ import java.time.LocalDateTime;
 @Entity
 @Table(
         name = "applications",
-        indexes = @Index(name = "idx_applications_city_created_at", columnList = "city_id, created_at")
+        indexes = {
+            @Index(name = "idx_applications_city_created_at", columnList = "city_id, created_at"),
+            @Index(name = "ix_applications_subject", columnList = "city_id, subject_key, status"),
+            @Index(name = "ix_applications_character_active", columnList = "character_id, status, deadline")
+        }
 )
 public class Application {
 
@@ -55,6 +61,9 @@ public class Application {
     @Column(columnDefinition = "TEXT")
     private String payload;
 
+    @Column(name = "subject_key")
+    private String subjectKey;
+
     /**
      * Комментарий/причина отказа или результат обработки.
      */
@@ -76,8 +85,17 @@ public class Application {
     @Column(name = "processed_by_mayor", nullable = false)
     private boolean processedByMayor;
 
+    @Column(name = "deadline", nullable = false)
+    private Instant deadline;
+
+    public ApplicationStatus effectiveStatus(Instant now) {
+        return (status == ApplicationStatus.PENDING || status == ApplicationStatus.APPROVED)
+                && deadline != null && !deadline.isAfter(now) ? ApplicationStatus.EXPIRED : status;
+    }
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();
+        if (deadline == null) deadline = Instant.now().plus(24, ChronoUnit.HOURS);
     }
 }

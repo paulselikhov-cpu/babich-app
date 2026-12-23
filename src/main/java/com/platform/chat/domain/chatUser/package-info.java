@@ -1,6 +1,7 @@
 @ApplicationModule(
         allowedDependencies = {
                 "chat.domain.location",
+                "chat.domain.city",
                 "chat.domain.wallet",
                 "auth::userRepository",
         },

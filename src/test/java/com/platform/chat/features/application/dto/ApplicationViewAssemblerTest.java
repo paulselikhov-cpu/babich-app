@@ -12,6 +12,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.time.Instant;
+import tools.jackson.databind.ObjectMapper;
+import com.platform.chat.domain.location.repository.LocationRepository;
+import com.platform.chat.domain.location.dto.BusinessPurchaseOffer;
 import java.util.List;
 import java.util.Map;
 
@@ -31,16 +35,19 @@ class ApplicationViewAssemblerTest {
     @Mock
     private UserService userService;
 
+    @Mock private LocationRepository locations;
+    private final ObjectMapper json = new ObjectMapper();
     private ApplicationViewAssembler assembler;
 
     @BeforeEach
     void setUp() {
-        assembler = new ApplicationViewAssembler(userService);
+        assembler = new ApplicationViewAssembler(userService, json, locations);
     }
 
     private ApplicationSummary summary(Long id, Long userId) {
-        return new ApplicationSummary(id, ApplicationType.REGISTER_PASSPORT, ApplicationStatus.PENDING,
-                null, LocalDateTime.now(), null, userId, 7L, null);
+        return new ApplicationSummary(id, ApplicationType.BUY_BUSINESS, ApplicationStatus.PENDING,
+                null, LocalDateTime.now(), null, userId, 7L,
+                json.writeValueAsString(new BusinessPurchaseOffer(1, null, "BUSINESS-1", "R1-01", 500)), Instant.now());
     }
 
     @Test
@@ -49,7 +56,7 @@ class ApplicationViewAssemblerTest {
         when(userService.getUsernamesByIds(ArgumentMatchers.<Long>anyCollection()))
                 .thenReturn(Map.of(100L, "ivan", 200L, "petr"));
 
-        List<ApplicationView> views = assembler.assemble(applications);
+        List<ApplicationView> views = assembler.assemble(1L, applications);
 
         assertThat(views).hasSize(2);
         assertThat(views).extracting(ApplicationView::id).containsExactly(1L, 2L);
@@ -62,7 +69,7 @@ class ApplicationViewAssemblerTest {
     void unknownUserLeavesUsernameEmpty() {
         when(userService.getUsernamesByIds(ArgumentMatchers.<Long>anyCollection())).thenReturn(Map.of());
 
-        List<ApplicationView> views = assembler.assemble(List.of(summary(1L, 999L)));
+        List<ApplicationView> views = assembler.assemble(1L, List.of(summary(1L, 999L)));
 
         assertThat(views).singleElement().satisfies(view -> {
             assertThat(view.userId()).isEqualTo(999L);
@@ -72,7 +79,7 @@ class ApplicationViewAssemblerTest {
 
     @Test
     void emptyInputDoesNotTouchUserService() {
-        assertThat(assembler.assemble(List.of())).isEmpty();
+        assertThat(assembler.assemble(1L, List.of())).isEmpty();
         verifyNoInteractions(userService);
     }
 }

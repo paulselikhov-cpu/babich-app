@@ -20,8 +20,10 @@ import com.platform.chat.domain.location.exception.LocationNotFoundException;
 import com.platform.chat.domain.location.repository.LocationUserRepository;
 import com.platform.chat.domain.location.repository.LocationRepository;
 import com.platform.chat.domain.location.repository.LocationTemplateRepository;
+import com.platform.chat.domain.wallet.port.WalletCorrectionPort;
 import com.platform.chat.domain.wallet.repository.WalletRepository;
 import com.platform.chat.domain.location.port.LocationPaymentPort;
+import com.platform.chat.domain.location.port.LocationDebtPolicy;
 import com.platform.chat.domain.location.port.LocationVisitPolicy;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.room.port.RoomContentCleaner;
@@ -74,7 +76,9 @@ public class LocationService {
     private final ChatUserRepository chatUserRepository;
     private final CityRepository cityRepository;
     private final LocationPaymentPort locationPaymentPort;
-    private final WalletRepository walletRepository;
+    private final LocationDebtPolicy debts;
+    private final WalletCorrectionPort walletCorrection;
+    private final WalletRepository wallets;
     private final PlaceRepository placeRepository;
     private final MapLayoutCatalog mapLayout;
     private final BuildingRepository buildingRepository;
@@ -104,22 +108,6 @@ public class LocationService {
                 .toList();
     }
 
-    /** Обновить XP локации, убедившись, что она принадлежит указанному городу. */
-    @Transactional
-    public CityLocationAdminResponse updateCityLocationXp(
-            Long cityId,
-            Long locationId,
-            Long xpLocation) {
-        Location location = locationRepository.findById(locationId)
-                .orElseThrow(() -> new LocationNotFoundException(locationId));
-        if (!Objects.equals(location.getCity().getId(), cityId)) {
-            throw new LocationNotFoundException(locationId);
-        }
-
-        location.setXpLocation(xpLocation);
-        return CityLocationAdminResponse.from(locationRepository.save(location));
-    }
-
     /** Изменить баланс кошелька локации города под блокировкой кошелька. */
     @Transactional
     public CityLocationAdminResponse updateCityLocationWalletBalance(
@@ -132,11 +120,7 @@ public class LocationService {
             throw new LocationNotFoundException(locationId);
         }
 
-        Wallet wallet = walletRepository.findByIdForUpdate(location.getWallet().getId())
-                .orElseThrow(() -> new IllegalStateException(
-                        "Кошелёк локации не найден: " + locationId));
-        location.setWallet(wallet);
-        wallet.setBalance(walletBalance);
+        walletCorrection.setBalance(cityId, location.getWallet().getId(), locationId, walletBalance);
         return CityLocationAdminResponse.from(location);
     }
 
@@ -517,8 +501,8 @@ public class LocationService {
                                    String name,
                                    String description,
                                    Boolean isPublic,
-                                   LocationType type, java.util.Map<Long, String> roomCodes) {
-        return createLocation(new Creation(templateId, characterId, code, name, description, isPublic, type, roomCodes),
+                                   LocationType type, java.util.Map<Long, String> roomCodes, long agreedPrice) {
+        return createLocation(new Creation(templateId, characterId, code, name, description, isPublic, type, roomCodes, agreedPrice),
                 placeId, unit);
     }
 
@@ -555,10 +539,10 @@ public class LocationService {
     }
 
     private record Creation(Long templateId, Long characterId, String code, String name, String description,
-                            Boolean isPublic, LocationType type, java.util.Map<Long, String> roomCodes) {
+                            Boolean isPublic, LocationType type, java.util.Map<Long, String> roomCodes, Long agreedPrice) {
         Creation(Long templateId, Long characterId, String code, String name, String description,
                  Boolean isPublic, LocationType type) {
-            this(templateId, characterId, code, name, description, isPublic, type, null);
+            this(templateId, characterId, code, name, description, isPublic, type, null, null);
         }
     }
 
@@ -578,10 +562,11 @@ public class LocationService {
                 ));
 
         // шаг 3: если шаблон платный — проверяем баланс
-        if (template.getPriceCoin() > 0) {
-            if (character.getWallet().getBalance() < template.getPriceCoin()) {
+        long price = request.agreedPrice() == null ? template.getPriceCoin() : request.agreedPrice();
+        if (price > 0) {
+            if (character.getWallet().getBalance() < price) {
                 throw new RuntimeException(
-                        "Недостаточно Coin. Нужно: " + template.getPriceCoin() +
+                        "Недостаточно Coin. Нужно: " + price +
                                 ", есть: " + character.getWallet().getBalance()
                 );
             }
@@ -595,7 +580,7 @@ public class LocationService {
         Place place = placeRepository.lockInCity(placeId, city.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
         var plot = mapLayout.plot(place.getLayoutKey());
-        if (plot == null || plot.reservedForSystem() || mapLayout.minimumLevel(plot) > city.getCityLevel() || (reservedUnit == null
+        if (plot == null || plot.reservedForSystem() || mapLayout.minimumLevel(plot) > locationRepository.cityHallLevel(city.getId()) || (reservedUnit == null
                 && (plot.building() != null || buildingRepository.findByPlaceId(placeId).isPresent()
                         || locationRepository.existsByPlaceId(placeId)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Участок недоступен");
@@ -632,8 +617,8 @@ public class LocationService {
         Location savedLocation = locationRepository.save(location);
 
         // шаг 3b: списываем Coin за создание (через порт оплаты)
-        if (template.getPriceCoin() > 0) {
-            locationPaymentPort.chargeLocationCreation(characterId, template.getPriceCoin(), savedLocation.getId());
+        if (price > 0) {
+            locationPaymentPort.chargeLocationCreation(characterId, price, savedLocation.getId());
         }
 
         // шаг 5: копируем базовые комнаты из шаблона
@@ -884,10 +869,35 @@ public class LocationService {
             throw new RuntimeException("Только владелец может удалить локацию");
         }
 
-        var location = member.getLocation();
+        removeLocation(member.getLocation(), requireCharacter(characterId), false);
+    }
+
+    public record LocationClosing(Location location) {}
+
+    @Transactional
+    public void deleteBusinessForDebt(Long locationId, Long characterId) {
+        Location location = locationRepository.findById(locationId)
+                .orElseThrow(() -> new LocationNotFoundException(locationId));
+        removeLocation(location, requireCharacter(characterId), true);
+    }
+
+    private void removeLocation(Location location, ChatUser actor, boolean forDebt) {
+        Long locationId = location.getId();
+        Long cityId = location.getCity().getId();
+        assertSameCity(location, actor);
         placeRepository.lockInCity(location.getPlace().getId(), location.getCity().getId())
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
-        if (!locationRepository.existsById(locationId)) throw new LocationNotFoundException(locationId);
+        cityRepository.findByIdForUpdate(cityId).orElseThrow();
+        locationRepository.lockById(locationId).orElseThrow(() -> new LocationNotFoundException(locationId));
+        if (forDebt) {
+            if (!roles.managesCity(actor) || location.getType() != LocationType.BUSINESS
+                    || !debts.hasRemovalDebt(locationId)) {
+                throw new AccessDeniedException("Удаление за налоговый долг недоступно");
+            }
+        } else if (roles.role(location, actor.getId()) != LocationUserRole.OWNER) {
+            throw new AccessDeniedException("Только владелец может удалить локацию");
+        }
+        events.publishEvent(new LocationClosing(location));
 
         // 1. Получаем все комнаты локации
         List<Room> rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
@@ -913,13 +923,14 @@ public class LocationService {
         }
 
         // 6. Удаляем саму локацию
-        Unit unit = member.getLocation().getUnit();
+        Unit unit = location.getUnit();
         Building building = unit == null ? null : unit.getBuilding();
         locationRepository.deleteById(locationId);
+        locationRepository.flush();
+        wallets.delete(location.getWallet());
         events.publishEvent(new LocationVisitPolicy.AccessRevoked(locationId, null));
-        mapChanges.changed(member.getLocation().getCity().getId());
+        mapChanges.changed(cityId);
         if (building != null && building.getMode() == Building.Mode.DIRECT) {
-            locationRepository.flush();
             buildingRepository.delete(building);
         }
     }

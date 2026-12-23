@@ -5,6 +5,7 @@
                 "chat.engines.domainEvent",
                 "chat.domain.chatUser",
                 "chat.domain.city",
+                "chat.domain.location",
         },
         type = ApplicationModule.Type.OPEN
 )

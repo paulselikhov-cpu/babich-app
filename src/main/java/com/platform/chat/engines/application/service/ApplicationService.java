@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 /**
  * Ядро процесса заявки: команды (создание, одобрение, отклонение) и публикация
@@ -113,6 +115,9 @@ public class ApplicationService {
         ApplicationDecision decision = handlerRegistry.get(application.getType())
                 .resolve(application);
         applyDecision(application, decision);
+        if (application.getStatus() == ApplicationStatus.APPROVED) {
+            application.setDeadline(Instant.now().plus(24, ChronoUnit.HOURS));
+        }
         application.setProcessedByCharacterId(resolverCharacterId);
         application.setProcessedByCityId(resolverCityId);
         application.setProcessedByMayor(mayorAction);
@@ -137,11 +142,12 @@ public class ApplicationService {
      * approve/reject.
      */
     private Application requirePending(Long applicationId) {
-        Application application = applicationRepository.findById(applicationId)
+        Application application = applicationRepository.lockById(applicationId)
                 .orElseThrow(() -> new ApplicationNotFoundException(applicationId));
 
-        if (application.getStatus() != null && !ApplicationStatus.PENDING.equals(application.getStatus())) {
-            throw new ApplicationAlreadyResolvedException(application.getStatus());
+        ApplicationStatus status = application.effectiveStatus(Instant.now());
+        if (status != ApplicationStatus.PENDING) {
+            throw new ApplicationAlreadyResolvedException(status);
         }
         return application;
     }

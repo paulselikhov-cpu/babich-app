@@ -1,18 +1,6 @@
 package com.platform.chat.features.work.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
+import java.time.Instant;
 
-/**
- * Результат одного тап-действия работы (например смена дворника).
- * Отдаётся фронту чтобы обновить UI без лишнего GET-запроса.
- */
-@Data
-@AllArgsConstructor
-public class WorkResultResponse {
-    private long coinsEarned;
-    private long xpEarned;
-    private long newCoinBalance;
-    private long newXp;
-    private int newEnergy;
-}
+public record WorkResultResponse(long coinsEarned, long xpEarned, long newCoinBalance,
+                                 long newXp, int newEnergy, Instant nextWorkAt) {}

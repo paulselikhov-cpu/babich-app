@@ -15,9 +15,6 @@ public class CityLevelTemplate {
     @Column(name = "level_number")
     private Integer levelNumber;
 
-    @Column(name = "xp_threshold", nullable = false)
-    private Long xpThreshold;
-
     @Column(name = "upgrade_cost", nullable = false)
     private Long upgradeCost;
 

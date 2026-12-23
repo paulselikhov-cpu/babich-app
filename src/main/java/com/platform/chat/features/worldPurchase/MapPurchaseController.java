@@ -1,6 +1,7 @@
 package com.platform.chat.features.worldPurchase;
 
 import com.platform.chat.domain.chatUser.service.ChatUserService;
+import com.platform.chat.engines.application.dto.ApplicationSummary;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,7 +22,11 @@ public class MapPurchaseController {
     record Purchase(@Positive long placeId, @Positive Long unitId, @NotBlank @Size(max = 80) String offerId,
                     @NotBlank @Size(max = 30) String priceVersion, @NotNull UUID requestId,
                     @Size(max = 50) String code, @Size(max = 100) String name,
-                    @Size(max = 500) String description, Boolean isPublic, java.util.Map<Long, String> roomCodes) {}
+                    @Size(max = 500) String description, Boolean isPublic, java.util.Map<Long, String> roomCodes,
+                    @Positive Long permitId) {}
+
+    record BusinessApplication(@Positive long placeId, @Positive Long unitId, @NotBlank @Size(max = 80) String offerId,
+                               @NotBlank @Size(max = 30) String priceVersion, @NotNull UUID requestId) {}
 
     record Listing(@NotNull Boolean listed) {}
 
@@ -37,6 +42,13 @@ public class MapPurchaseController {
                                                @Valid @RequestBody Purchase request, Principal principal) {
         characters.assertCharacterOwnedBy(principal.getName(), characterId);
         return service.purchase(characterId, request);
+    }
+
+    @PostMapping("/api/purchases/business-applications")
+    public ApplicationSummary submit(@RequestParam Long characterId, @Valid @RequestBody BusinessApplication request,
+                                     Principal principal) {
+        characters.assertCharacterOwnedBy(principal.getName(), characterId);
+        return service.submitBusinessApplication(characterId, request);
     }
 
     @GetMapping("/api/places/{placeId}/building")

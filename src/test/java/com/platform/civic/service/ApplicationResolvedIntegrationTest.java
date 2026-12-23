@@ -25,27 +25,6 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * DoD-тесты Этапа 4 (ApplicationService → ApplicationResolvedEvent).
- *
- * <p>Проверяют сквозной путь: ApplicationService разрешает заявку
- * (единственная точка перевода заявки в APPROVED/REJECTED) → доменное
- * событие ApplicationResolvedEvent → подписчик NotificationEventListener →
- * уведомление в Notification для заявителя.</p>
- *
- * <p>Сквозной тест {@link #approvePassportApplication_issuesPassportAndPublishesEvents()}
- * дополнительно проверяет, что эффект применила стратегия (паспорт выдан,
- * персонаж стал жителем), а событие-последствие CharacterUpdatedEvent приехало
- * в подписчиков из решения стратегии — ядро его типа не знает.</p>
- *
- * <p>Публикация событий идёт через {@code DomainEventPublisher} с доставкой
- * подписчикам {@code @ApplicationModuleListener} через персистентный outbox
- * (event_publication) асинхронно (thread cTaskExecutor-N), поэтому сквозной
- * путь проверяется по наблюдаемому эффекту — записи {@code Notification},
- * которую пишет подписчик на AFTER_COMMIT; появление записи ожидается с
- * таймаутом (см. {@link #awaitNotifications}).</p>
- *
- */
 @SpringBootTest
 class ApplicationResolvedIntegrationTest {
 
@@ -126,59 +105,34 @@ class ApplicationResolvedIntegrationTest {
     @DisplayName("ApplicationResolvedEvent сериализуется в границы event_publication.serialized_event (varchar(255))")
     void serializedApplicationResolvedEventFitsVarchar255() throws JsonProcessingException {
         ObjectMapper mapper = new ObjectMapper();
-        // Проверяем сериализацию события по заявке с наиболее длинным оставшимся типом.
+        // Проверяем сериализацию события по заявке с единственным игровым типом.
         ApplicationResolvedEvent event = new ApplicationResolvedEvent(
-                1L, 2L, 3L, ApplicationType.BUY_FIRST_LOCATION.name(), "APPROVED");
+                1L, 2L, 3L, ApplicationType.BUY_BUSINESS.name(), "APPROVED");
         int length = mapper.writeValueAsString(event).length();
         assertThat(length).isLessThanOrEqualTo(255);
     }
 
     @Test
-    @DisplayName("Сквозной путь: approve заявки на паспорт → документ выдан + уведомление + character-updated")
-    void approvePassportApplication_issuesPassportAndPublishesEvents() {
+    @DisplayName("Одобрение запускает срок разрешения и уведомляет заявителя")
+    void approvingBusinessPermitNotifiesApplicant() {
         Application application = applicationService.createPendingApplication(
-                externalUserId, characterId, ApplicationType.REGISTER_PASSPORT, null);
+                externalUserId, characterId, 1L, ApplicationType.BUY_BUSINESS, "{}");
 
         Application approved = applicationService.approveApplication(application.getId());
 
         // 1. Решение применено ядром: статус + текст результата
         assertThat(approved.getStatus()).isEqualTo(ApplicationStatus.APPROVED);
-        assertThat(approved.getResultMessage()).contains("Паспорт выдан");
+        assertThat(approved.getResultMessage()).contains("Разрешение на покупку");
         assertThat(approved.getProcessedAt()).isNotNull();
 
-        // 2. Эффект применён стратегией: паспорт выдан персонажу
-        ChatUser updated = chatUserRepository.findById(characterId).orElseThrow();
-        assertThat(updated.getPassportId()).isNotBlank();
+        assertThat(approved.getDeadline()).isAfter(java.time.Instant.now());
 
         // 3. ApplicationResolvedEvent → NotificationEventListener → уведомление заявителю
         List<Notification> notifications = awaitNotifications();
         assertThat(notifications).isNotEmpty();
         assertThat(notifications.get(0).getNotificationType()).isEqualTo("APPLICATION_RESULT");
 
-        // 4. CharacterUpdatedEvent приехал из решения стратегии (ядро его типа не знает)
-        assertThat(awaitCharacterUpdatedEvents())
-                .anyMatch(event -> characterId.equals(event.getCharacterId()));
-    }
-
-    /**
-     * Ожидает CharacterUpdatedEvent с таймаутом: событие доставляется подписчикам
-     * асинхронно через outbox, сразу после approve его ещё может не быть в списке.
-     */
-    private List<CharacterUpdatedEvent> awaitCharacterUpdatedEvents() {
-        long deadline = System.currentTimeMillis() + 5_000;
-        while (System.currentTimeMillis() < deadline) {
-            List<CharacterUpdatedEvent> events = characterUpdatedCaptor.getEvents();
-            if (!events.isEmpty()) {
-                return events;
-            }
-            try {
-                Thread.sleep(50);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException("Прервано ожидание character-updated", e);
-            }
-        }
-        return List.of();
+        assertThat(characterUpdatedCaptor.getEvents()).isEmpty();
     }
 
     @TestConfiguration

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.enums.LocationType;
+import com.platform.chat.domain.location.service.TaxWeek;
+import com.platform.chat.domain.location.enums.SystemLocationCode;
 import com.platform.chat.domain.room.entity.Room;
 import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.wallet.entity.WalletType;
@@ -11,6 +13,7 @@ import com.platform.chat.domain.worldMap.Place;
 import com.platform.chat.domain.worldMap.Unit;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDateTime;
 import java.time.Instant;
 import java.util.List;
@@ -111,12 +114,27 @@ public class Location {
     @Column(name = "opened_at")
     private Instant openedAt;
 
-    /**
-     * Накопленный XP локации как игрового объекта. Значение задаётся
-     * администратором города; уровень вычисляется из XP и отдельно не хранится.
-     */
-    @Column(name = "xp_location", nullable = false)
-    private Long xpLocation = 0L;
+    @ColumnDefault("1")
+    @Column(name = "location_level", nullable = false)
+    private int locationLevel = 1;
+
+    @ColumnDefault("0")
+    @Column(name = "employee_workstations", nullable = false)
+    private int employeeWorkstations;
+
+    @ColumnDefault("10")
+    @Column(name = "tax_rate", nullable = false)
+    private int taxRate = 10;
+
+    @ColumnDefault("10")
+    @Column(name = "tax_period_rate", nullable = false)
+    private int taxPeriodRate = 10;
+
+    @Column(name = "tax_period_start")
+    private Instant taxPeriodStart;
+
+    @Column(name = "tax_next_at")
+    private Instant taxNextAt;
 
     /**
      * Кошелёк локации.
@@ -175,8 +193,17 @@ public class Location {
     @OneToMany(mappedBy = "location", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<LocationUser> users;
 
+    public boolean subjectToTax() {
+        return type == LocationType.BUSINESS || (type == LocationType.SYSTEM
+                && !SystemLocationCode.CITY_HALL.equals(code));
+    }
+
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();
+        if (open && subjectToTax()) {
+            taxPeriodStart = openedAt == null ? Instant.now() : openedAt;
+            taxNextAt = TaxWeek.nextStart(taxPeriodStart);
+        }
     }
 }

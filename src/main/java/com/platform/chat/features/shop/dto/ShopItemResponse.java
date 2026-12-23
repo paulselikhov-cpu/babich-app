@@ -1,5 +1,7 @@
 package com.platform.chat.features.shop.dto;
 
+import java.time.Instant;
+
 public record ShopItemResponse(
         Long itemId,
         Long catalogItemId,
@@ -10,6 +12,8 @@ public record ShopItemResponse(
         Integer energy,
         String image,
         Long price,
-        Long stock
+        Long stock,
+        boolean unlimitedStock,
+        Instant limitResetsAt
 ) {
 }

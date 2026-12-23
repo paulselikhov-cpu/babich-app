@@ -5,6 +5,7 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.enums.LocationUserRole;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDateTime;
 
 @Data
@@ -12,9 +13,10 @@ import java.time.LocalDateTime;
 @Table(name = "location_users",
         // составной первичный ключ: один персонаж не может быть
         // дважды в одной локации
-        uniqueConstraints = @UniqueConstraint(
-                columnNames = {"location_id", "character_id"}
-        )
+        uniqueConstraints = {
+            @UniqueConstraint(columnNames = {"location_id", "character_id"}),
+            @UniqueConstraint(columnNames = {"location_id", "workstation"})
+        }
 )
 public class LocationUser {
 
@@ -41,6 +43,12 @@ public class LocationUser {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private LocationUserRole role;
+
+    private Integer workstation;
+
+    @ColumnDefault("5")
+    @Column(name = "salary_percent", nullable = false)
+    private int salaryPercent = 5;
 
     /**
      * Когда персонаж вступил в локацию.

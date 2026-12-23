@@ -20,7 +20,7 @@ class ApplicationDecisionTest {
     @Test
     void approvedWithEventsKeepsEventsOutOfMessageArgs() {
         ApplicationDecision decision = ApplicationDecision.approved(
-                ApplicationMessageKey.PASSPORT_ISSUED,
+                ApplicationMessageKey.BUSINESS_PERMITTED,
                 List.of(new CharacterUpdatedEvent(42L)),
                 "PP-1111-2222");
 
@@ -34,7 +34,7 @@ class ApplicationDecisionTest {
     @Test
     void approvedWithoutEventsHasNoEffects() {
         ApplicationDecision decision = ApplicationDecision.approved(
-                ApplicationMessageKey.PASSPORT_ISSUED, "PP-1111-2222");
+                ApplicationMessageKey.BUSINESS_PERMITTED, "PP-1111-2222");
 
         assertThat(decision.events()).isEmpty();
         assertThat(decision.args()).containsExactly("PP-1111-2222");
@@ -43,7 +43,7 @@ class ApplicationDecisionTest {
     @Test
     void rejectedHasStatusAndNoEffects() {
         ApplicationDecision decision = ApplicationDecision.rejected(
-                ApplicationMessageKey.PASSPORT_ALREADY_EXISTS);
+                ApplicationMessageKey.CANCELED);
 
         assertThat(decision.status()).isEqualTo(ApplicationStatus.REJECTED);
         assertThat(decision.args()).isEmpty();

@@ -10,6 +10,8 @@ import com.platform.chat.domain.wallet.entity.Wallet;
 import com.platform.chat.domain.wallet.entity.WalletType;
 import jakarta.persistence.*;
 import lombok.Data;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -50,9 +52,6 @@ public class ChatUser {
      */
     @Column(nullable = false)
     private String username;
-
-    @Column(name = "passport_id")
-    private String passportId;
 
     /**
      * Город к которому привязан персонаж.
@@ -144,6 +143,18 @@ public class ChatUser {
      */
     @Column(name = "energy_last_updated")
     private LocalDateTime energyLastUpdated;
+
+    @Column(name = "last_work_at")
+    private Instant lastWorkAt;
+
+    @Column(name = "last_workstation_tap_at")
+    private Instant lastWorkstationTapAt;
+
+    @Column(name = "system_bread_purchase_date")
+    private LocalDate systemBreadPurchaseDate;
+
+    @Column(name = "system_bread_purchased", nullable = false)
+    private int systemBreadPurchased;
 
     /**
      * Профессия персонажа.

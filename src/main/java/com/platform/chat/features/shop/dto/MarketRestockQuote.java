@@ -2,12 +2,9 @@ package com.platform.chat.features.shop.dto;
 
 import java.util.List;
 
-public record WarehouseRestockQuote(
-        boolean warehouseOpen,
-        int batchSize,
-        int costPercent,
+public record MarketRestockQuote(
         long totalCost,
         long shopWalletBalance,
+        long balanceAfterPurchase,
         List<WarehouseRestockLine> items
-) {
-}
+) {}

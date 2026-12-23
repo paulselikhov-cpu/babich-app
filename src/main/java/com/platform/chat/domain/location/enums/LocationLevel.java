@@ -1,39 +1,16 @@
 package com.platform.chat.domain.location.enums;
 
-import lombok.Getter;
+import java.util.List;
 
-/** Производный уровень локации; пороги совпадают с уровнями персонажа. */
-@Getter
-public enum LocationLevel {
-    LEVEL_1(1, 0),
-    LEVEL_2(2, 200),
-    LEVEL_3(3, 600),
-    LEVEL_4(4, 1500),
-    LEVEL_5(5, 3500);
+public final class LocationLevel {
+    public static final int START = 1;
+    private static final List<Long> PRICES = List.of(100L, 250L, 500L, 1_000L);
 
-    private final int levelNumber;
-    private final long xpThreshold;
+    private LocationLevel() {}
 
-    LocationLevel(int levelNumber, long xpThreshold) {
-        this.levelNumber = levelNumber;
-        this.xpThreshold = xpThreshold;
-    }
-
-    public static LocationLevel fromXp(long xp) {
-        LocationLevel result = LEVEL_1;
-        for (LocationLevel level : values()) {
-            if (xp >= level.xpThreshold) {
-                result = level;
-            }
-        }
-        return result;
-    }
-
-    public long getNextLevelXpThreshold() {
-        LocationLevel[] levels = values();
-        int nextIndex = ordinal() + 1;
-        return nextIndex >= levels.length
-                ? xpThreshold
-                : levels[nextIndex].xpThreshold;
+    public static Long nextPurchaseCost(int level) {
+        if (level < START) throw new IllegalArgumentException("Уровень ниже начального");
+        int index = level - START;
+        return index < PRICES.size() ? PRICES.get(index) : null;
     }
 }
