@@ -23,9 +23,6 @@ import com.platform.chat.features.shop.dto.ShopPurchaseLineRequest;
 import com.platform.chat.features.shop.dto.ShopPurchaseRequest;
 import com.platform.chat.features.shop.dto.ShopPurchaseResponse;
 import com.platform.chat.features.shop.dto.ShopRestockRequest;
-import com.platform.chat.features.shop.dto.WarehouseRestockLine;
-import com.platform.chat.features.shop.dto.MarketRestockQuote;
-import com.platform.chat.features.shop.dto.MarketRestockRequest;
 import com.platform.chat.features.shop.dto.UseInventoryItemResponse;
 import com.platform.chat.features.shop.dto.UserInventoryItemResponse;
 import com.platform.chat.features.shop.entity.CatalogItem;
@@ -57,8 +54,6 @@ public class ShopService {
     private static final String BREAD = "bread";
     private static final long SYSTEM_BREAD_PRICE = 3;
     private static final int DAILY_BREAD_LIMIT = 5;
-    private static final int RESTOCK_BATCH = 5;
-    private static final int SHELF_CAPACITY = 20;
     private static final long SHELF_PRICE = 50;
     private final LocationRoles roles;
     private final LocationRepository locationRepository;
@@ -75,9 +70,9 @@ public class ShopService {
 
     public enum Upgrade { SHELF, PRODUCT }
     public record ShelfOption(long catalogItemId, String name, String image, Long price, long basePrice,
-                              int requiredLevel, boolean owned, boolean fixed) {}
+                              int requiredLevel, boolean owned, boolean fixed, int slot, long stock, long unitCost) {}
     public record ShelfOverview(int level, List<Integer> shelfLevels, int purchased, long shelfCost,
-                                long productCost, List<ShelfOption> items) {
+                                long productCost, List<ShelfOption> items, List<Integer> capacities, long expansionCost) {
         boolean available(Upgrade kind, long target) {
             return switch (kind) {
                 case SHELF -> target == purchased + 1 && target <= shelfLevels.size()
@@ -104,25 +99,28 @@ public class ShopService {
     public ShelfOverview shelves(Long locationId, Long actorId) {
         Location shop = requireMarketLocation(locationId);
         requireShopManager(shop, requireCharacter(actorId));
-        Map<Long, Long> installed = new LinkedHashMap<>();
-        locationItemRepository.findByLocationIdOrderById(locationId)
-                .forEach(item -> installed.put(item.getCatalogItem().getId(), price(item)));
+        var rows = locationItemRepository.findByLocationIdOrderById(locationId);
+        var layout = new ShelfLayout(shop.getUpgrades(), rows);
+        Map<Long, LocationItem> installed = new LinkedHashMap<>();
+        rows.forEach(item -> installed.put(item.getCatalogItem().getId(), item));
         var options = new LinkedHashMap<Long, ShelfOption>();
         for (var item : catalogItemRepository.findAllByOrderByNameAsc()) {
             boolean fixed = SystemLocationCode.GENERAL_MARKET.equals(shop.getCode()) && BREAD.equals(item.getCode());
             boolean owned = installed.containsKey(item.getId()) || shop.getUpgrades().contains("product:" + item.getId());
+            var row = installed.get(item.getId());
             options.put(item.getId(), new ShelfOption(item.getId(), item.getName(), item.getImage(),
-                    installed.get(item.getId()), item.getBasePrice(), productLevel(item.getCode()), owned, fixed));
+                    row == null ? null : price(row), item.getBasePrice(), productLevel(item.getCode()), owned, fixed,
+                    layout.slot(item.getId()), row == null ? 0 : row.getStock(), unitCost(item)));
         }
         List<ShelfOption> items = new ArrayList<>();
         installed.keySet().forEach(id -> items.add(options.remove(id)));
         items.addAll(options.values().stream().sorted(Comparator.comparingInt(ShelfOption::requiredLevel)).toList());
-        int purchased = installed.size();
-        while (shop.getUpgrades().contains("shelf:" + (purchased + 1))) purchased++;
+        int purchased = layout.purchasedCount(rows.size());
         int max = LocationLevel.maxPurchasableLevel();
         var levels = java.util.stream.IntStream.rangeClosed(1, items.size())
                 .map(slot -> Math.min(slot, max)).boxed().toList();
-        return new ShelfOverview(shop.getLocationLevel(), levels, purchased, SHELF_PRICE, PRODUCT_COST, items);
+        return new ShelfOverview(shop.getLocationLevel(), levels, purchased, SHELF_PRICE, PRODUCT_COST, items,
+                java.util.stream.IntStream.rangeClosed(1, purchased).map(layout::capacity).boxed().toList(), ShelfLayout.COST);
     }
 
     @Transactional
@@ -144,10 +142,10 @@ public class ShopService {
     }
 
     @Transactional
-    public ShelfOverview configureShelf(Long locationId, Long actorId, Long catalogItemId, long price,
+    public ShelfOverview configureShelf(Long locationId, Long actorId, Long catalogItemId, int slot, Long previous, long price,
                                         long expectedCost, UUID requestId) {
         return commands.execute(actorId, requestId,
-                "shop:shelf:" + locationId + ":" + catalogItemId + ":" + price + ":" + expectedCost,
+                "shop:shelf:" + slot + ":" + previous + ":" + locationId + ":" + catalogItemId + ":" + price + ":" + expectedCost,
                 ShelfOverview.class, actor -> {
             Location shop = locationRepository.lockById(locationId).orElseThrow();
             requireMarketLocation(locationId);
@@ -156,22 +154,29 @@ public class ShopService {
             if (price <= 0 || (SystemLocationCode.GENERAL_MARKET.equals(shop.getCode()) && BREAD.equals(catalog.getCode()))) {
                 throw new IllegalArgumentException("Нельзя изменить эту цену");
             }
-            var existing = locationItemRepository.findByLocationIdAndCatalogItemId(locationId, catalogItemId);
-            if (expectedCost != 0) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Установка товара бесплатна");
+            var rows = locationItemRepository.findByLocationIdOrderById(locationId);
+            var layout = new ShelfLayout(shop.getUpgrades(), rows);
+            var current = rows.stream().filter(row -> layout.slot(row.getCatalogItem().getId()) == slot)
+                    .findFirst().orElse(null);
+            Long currentId = current == null ? null : current.getCatalogItem().getId();
+            if (expectedCost != 0 || slot < 1 || slot > layout.purchasedCount(rows.size())
+                    || !java.util.Objects.equals(currentId, previous)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Полка изменилась");
             }
-            LocationItem shelf = existing.orElseGet(() -> {
-                long next = locationItemRepository.countByLocationId(locationId) + 1;
-                if (!shop.getUpgrades().contains("shelf:" + next)
-                        || !shop.getUpgrades().contains("product:" + catalogItemId)) {
-                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Нужны свободная полка и открытый товар");
+            LocationItem shelf = current;
+            if (!catalogItemId.equals(currentId)) {
+                if (layout.slot(catalogItemId) != 0 || !shop.getUpgrades().contains("product:" + catalogItemId)
+                        || current != null && (isSystemBread(current) || current.getStock() != 0)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Нужны пустая полка и открытый товар");
                 }
-                LocationItem item = new LocationItem();
-                item.setLocation(shop);
-                item.setCatalogItem(catalog);
-                item.setStock(0L);
-                return item;
-            });
+                layout.place(slot, catalogItemId, currentId);
+                // A stale cart must never purchase the replacement under the old item ID.
+                if (current != null) locationItemRepository.delete(current);
+                shelf = new LocationItem();
+                shelf.setLocation(shop);
+                shelf.setCatalogItem(catalog);
+                shelf.setStock(0L);
+            }
             shelf.setPrice(price);
             locationItemRepository.save(shelf);
             return shelves(locationId, actorId);
@@ -365,54 +370,66 @@ public class ShopService {
                     return newItem;
                 });
 
+        var rows = locationItemRepository.findByLocationIdOrderById(locationId);
+        var layout = new ShelfLayout(shop.getUpgrades(), rows);
+        int slot = layout.slot(catalogItem.getId());
+        if (addExact(item.getStock(), request.quantity()) > layout.capacity(slot == 0 ? rows.size() + 1 : slot)) {
+            throw new IllegalArgumentException("Превышена вместимость полки");
+        }
         item.setStock(addExact(item.getStock(), request.quantity()));
         item.setPrice(request.unitPrice());
         return toShopItemResponse(locationItemRepository.save(item), character);
     }
 
-    @Transactional(readOnly = true)
-    public MarketRestockQuote getRestockQuote(Long locationId, Long characterId) {
-        Location shop = requireMarketLocation(locationId);
-        ChatUser character = requireCharacter(characterId);
-        requireShopManager(shop, character);
-        return createRestockQuote(
-                shop.getWallet().getBalance(),
-                locationItemRepository.findByLocationIdOrderById(locationId)
-        );
-    }
+    public enum Operation { BUY, SELL, EXPAND }
+    public record ShelfCommand(@jakarta.validation.constraints.NotNull UUID requestId,
+                               @jakarta.validation.constraints.NotNull Operation operation,
+                               @jakarta.validation.constraints.Positive int slot,
+                               Long catalogItemId, int quantity, long expectedCost) {}
 
     @Transactional
-    public MarketRestockQuote restockMarket(Long locationId, Long characterId, MarketRestockRequest request) {
-        return commands.execute(characterId, request.requestId(), "shop:restock:" + locationId + ":" + request.quote(),
-                MarketRestockQuote.class, actor -> restockMarket(locationId, actor, request.quote()));
-    }
-
-    private MarketRestockQuote restockMarket(Long locationId, ChatUser character, MarketRestockQuote expected) {
-        locationItemAccess(locationId);
-        Location shop = requireMarketLocation(locationId);
-        requireShopManager(shop, character);
-        List<LocationItem> items = SystemLocationCode.GENERAL_MARKET.equals(shop.getCode())
-                ? locationItemRepository.findByLocationIdAndCatalogItemCodeNotOrderById(locationId, BREAD)
-                : locationItemRepository.findAllByLocationIdOrderById(locationId);
-        Long walletId = shop.getWallet().getId();
-        Long cityId = shop.getCity().getId();
-        long balance = ledger.move(cityId, CoinUpdateReason.SHOP_RESTOCK, locationId, Map.of(walletId, 0L))
-                .get(walletId);
-        MarketRestockQuote quote = createRestockQuote(balance, items);
-        if (!quote.equals(expected)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Партия изменилась. Подтвердите новый расчёт");
-        }
-        if (quote.items().isEmpty()) {
-            throw new IllegalStateException("Нет товаров для пополнения");
-        }
-        ledger.move(cityId, CoinUpdateReason.SHOP_RESTOCK, locationId, Map.of(walletId, -quote.totalCost()));
-        for (LocationItem item : items) {
-            int quantity = restockQuantity(item);
-            if (quantity == 0) continue;
-            item.setStock(addExact(item.getStock(), quantity));
-            stockLots.save(new StockLot(item, quantity, unitCost(item.getCatalogItem())));
-        }
-        return quote;
+    public ShelfOverview operate(Long locationId, Long actorId, ShelfCommand request) {
+        return commands.execute(actorId, request.requestId(), "shop:operate:" + locationId + ":" + request,
+                ShelfOverview.class, actor -> {
+            var shop = locationRepository.lockById(locationId).orElseThrow();
+            requireMarketLocation(locationId);
+            requireShopManager(shop, actor);
+            var rows = locationItemRepository.findByLocationIdOrderById(locationId);
+            var layout = new ShelfLayout(shop.getUpgrades(), rows);
+            int slot = request.slot();
+            var row = rows.stream().filter(item -> layout.slot(item.getCatalogItem().getId()) == slot)
+                    .findFirst().orElse(null);
+            if (!java.util.Objects.equals(row == null ? null : row.getCatalogItem().getId(), request.catalogItemId())
+                    || row != null && isSystemBread(row)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Проверьте товар на полке");
+            }
+            int quantity = request.quantity();
+            long delta;
+            CoinUpdateReason reason;
+            if (request.operation() == Operation.EXPAND) {
+                layout.expand(slot, quantity, request.expectedCost());
+                delta = -ShelfLayout.COST;
+                reason = CoinUpdateReason.LOCATION_IMPROVEMENT;
+            } else {
+                if (row == null || quantity < 1 || quantity > ShelfLayout.MAX) {
+                    throw new IllegalArgumentException("Проверьте количество товара");
+                }
+                long cost = unitCost(row.getCatalogItem());
+                long total = multiplyExact(cost, quantity);
+                boolean buying = request.operation() == Operation.BUY;
+                if (request.expectedCost() != total || (buying ? row.getStock() + quantity > layout.capacity(slot)
+                        : row.getStock() < quantity)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Проверьте стоимость и остаток на полке");
+                }
+                if (buying) stockLots.save(new StockLot(row, quantity, cost));
+                else consumeLots(row.getId(), quantity);
+                row.setStock(row.getStock() + (buying ? quantity : -quantity));
+                delta = buying ? -total : total;
+                reason = CoinUpdateReason.SHOP_RESTOCK;
+            }
+            ledger.move(shop.getCity().getId(), reason, locationId, Map.of(shop.getWallet().getId(), delta));
+            return shelves(locationId, actorId);
+        });
     }
 
     private Map<Long, Long> consolidate(List<ShopPurchaseLineRequest> requestedItems) {
@@ -460,28 +477,6 @@ public class ShopService {
                 || !roles.isDirector(shop, character.getId())) {
             throw new AccessDeniedException("Управлять магазином может только директор");
         }
-    }
-
-    private MarketRestockQuote createRestockQuote(long balance, List<LocationItem> items) {
-        List<WarehouseRestockLine> lines = items.stream()
-                .filter(item -> !isSystemBread(item) && restockQuantity(item) > 0)
-                .map(item -> {
-            long cost = unitCost(item.getCatalogItem());
-            int quantity = restockQuantity(item);
-            return new WarehouseRestockLine(
-                    item.getCatalogItem().getId(),
-                    item.getCatalogItem().getName(),
-                    quantity,
-                    cost,
-                    multiplyExact(cost, quantity)
-            );
-        }).toList();
-        long total = lines.stream().mapToLong(WarehouseRestockLine::totalCost).reduce(0L, Math::addExact);
-        return new MarketRestockQuote(total, balance, Math.subtractExact(balance, total), lines);
-    }
-
-    private int restockQuantity(LocationItem item) {
-        return (int) Math.max(0, Math.min(RESTOCK_BATCH, SHELF_CAPACITY - item.getStock()));
     }
 
     private long consumeLots(Long itemId, long quantity) {

@@ -10,8 +10,6 @@ import com.platform.chat.features.shop.dto.ShopPurchaseResponse;
 import com.platform.chat.features.shop.dto.ShopRestockRequest;
 import com.platform.chat.features.shop.dto.UseInventoryItemResponse;
 import com.platform.chat.features.shop.dto.UserInventoryItemResponse;
-import com.platform.chat.features.shop.dto.MarketRestockQuote;
-import com.platform.chat.features.shop.dto.MarketRestockRequest;
 import com.platform.chat.features.shop.service.ShopService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -32,7 +30,7 @@ public class ShopController {
     private final ChatUserService chatUserService;
     private final LocationVisitPolicy visits;
 
-    public record ShelfRequest(@NotNull UUID requestId, @Positive long price, long expectedCost) {}
+    public record ShelfRequest(@NotNull UUID requestId, @Positive int slot, Long previous, @Positive long price, long expectedCost) {}
 
     @GetMapping("/{locationId}/shelves")
     public ShopService.ShelfOverview shelves(@PathVariable Long locationId, @RequestParam Long characterId,
@@ -60,7 +58,7 @@ public class ShopController {
                                                      Principal principal) {
         assertOwnCharacter(principal, characterId);
         visits.requireLocation(characterId, locationId);
-        return shopService.configureShelf(locationId, characterId, catalogItemId, request.price(),
+        return shopService.configureShelf(locationId, characterId, catalogItemId, request.slot(), request.previous(), request.price(),
                 request.expectedCost(), request.requestId());
     }
 
@@ -134,27 +132,12 @@ public class ShopController {
         return shopService.restock(locationId, characterId, request);
     }
 
-    @GetMapping("/{locationId}/restock")
-    public MarketRestockQuote getRestockQuote(
-            @PathVariable Long locationId,
-            @RequestParam Long characterId,
-            Principal principal
-    ) {
+    @PostMapping("/{locationId}/shelves/operate")
+    public ShopService.ShelfOverview operate(@PathVariable Long locationId, @RequestParam Long characterId,
+            @RequestBody @Valid ShopService.ShelfCommand request, Principal principal) {
         assertOwnCharacter(principal, characterId);
         visits.requireLocation(characterId, locationId);
-        return shopService.getRestockQuote(locationId, characterId);
-    }
-
-    @PostMapping("/{locationId}/restock")
-    public MarketRestockQuote restockMarket(
-            @PathVariable Long locationId,
-            @RequestParam Long characterId,
-            @Valid @RequestBody MarketRestockRequest request,
-            Principal principal
-    ) {
-        assertOwnCharacter(principal, characterId);
-        visits.requireLocation(characterId, locationId);
-        return shopService.restockMarket(locationId, characterId, request);
+        return shopService.operate(locationId, characterId, request);
     }
 
     private void assertOwnCharacter(Principal principal, Long characterId) {
