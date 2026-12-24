@@ -10,8 +10,7 @@
                 "chat.engines.transactionLog",
                 "chat.engines.scheduledCheck",
                 "chat.features.cityNews::dto",
-                "chat.features.cityNews::service",
-                "chat.features.shop::breadDistribution"
+                "chat.features.cityNews::service"
         },
         type = ApplicationModule.Type.CLOSED
 )

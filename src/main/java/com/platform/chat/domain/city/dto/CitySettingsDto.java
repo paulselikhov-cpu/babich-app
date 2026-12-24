@@ -20,10 +20,6 @@ public record CitySettingsDto(
         @Min(1) @Max(365)
         int recallAliveWindowDays,
         @Min(1) @Max(100)
-        int recallQuorumPercent,
-        @Min(1) @Max(1000)
-        int breadRewardQuantity,
-        @Min(1) @Max(168)
-        int breadCooldownHours
+        int recallQuorumPercent
 ) {
 }

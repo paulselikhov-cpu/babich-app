@@ -56,9 +56,6 @@ public class City {
     @Column(name = "mayor_news_published_at")
     private Instant mayorNewsPublishedAt;
 
-    @Column(name = "mayor_bread_distributed_at")
-    private Instant mayorBreadDistributedAt;
-
     /**
      * Системные локации города (мэрия, банк, полиция и т.д.).
      *

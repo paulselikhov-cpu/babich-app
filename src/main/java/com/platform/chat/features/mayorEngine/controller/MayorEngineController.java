@@ -48,12 +48,6 @@ public class MayorEngineController {
         return mayorEngineService.levelUp(cityId, mayor.getId(), targetLevel, expectedCost, requestId);
     }
 
-    @PostMapping("/daily-actions/distribute-bread")
-    public MayorEngineOverview distributeBread(@PathVariable Long cityId, Principal principal) {
-        ChatUser mayor = requireMayor(cityId, principal);
-        return mayorEngineService.distributeBread(cityId, mayor.getId());
-    }
-
     @PostMapping("/daily-actions/publish-news")
     public CityNewsItem publishNews(
             @PathVariable Long cityId,

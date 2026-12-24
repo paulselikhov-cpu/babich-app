@@ -63,8 +63,6 @@ public class CitySettingsService {
         s.setRecallDurationHours(dto.recallDurationHours());
         s.setRecallAliveWindowDays(dto.recallAliveWindowDays());
         s.setRecallQuorumPercent(dto.recallQuorumPercent());
-        s.setBreadRewardQuantity(dto.breadRewardQuantity());
-        s.setBreadCooldownHours(dto.breadCooldownHours());
         return toDto(settingsRepository.save(s));
     }
 
@@ -76,9 +74,7 @@ public class CitySettingsService {
                 s.getElectionMaxCandidates(),
                 s.getRecallDurationHours(),
                 s.getRecallAliveWindowDays(),
-                s.getRecallQuorumPercent(),
-                s.getBreadRewardQuantity(),
-                s.getBreadCooldownHours()
+                s.getRecallQuorumPercent()
         );
     }
 }

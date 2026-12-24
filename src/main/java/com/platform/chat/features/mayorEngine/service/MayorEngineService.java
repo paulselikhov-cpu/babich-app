@@ -4,11 +4,9 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.location.service.LocationRoles;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.city.entity.City;
-import com.platform.chat.domain.city.entity.CitySettings;
 import com.platform.chat.domain.city.entity.MayorActivityEntry;
 import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.city.service.CityMayorActivityPolicy;
-import com.platform.chat.domain.city.service.CitySettingsService;
 import com.platform.chat.domain.city.service.MayorActivity;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -23,16 +21,13 @@ import com.platform.chat.features.mayorEngine.entity.MayorApplicationAction;
 import com.platform.chat.features.mayorEngine.repository.MayorApplicationActionRepository;
 import com.platform.chat.features.cityNews.dto.CityNewsItem;
 import com.platform.chat.features.cityNews.service.CityNewsService;
-import com.platform.chat.features.shop.service.BreadDistribution;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import com.platform.chat.domain.city.repository.CitySettingsRepository;
 import com.platform.chat.engines.economy.service.WalletLedger;
 import com.platform.chat.engines.economy.service.EconomyCommands;
 import com.platform.chat.engines.transactionLog.enums.CoinUpdateReason;
@@ -48,8 +43,6 @@ public class MayorEngineService {
     private final LocationRoles roles;
     private final CityRepository cityRepository;
     private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
-    private final CitySettingsService citySettingsService;
-    private final CitySettingsRepository citySettingsRepository;
     private final WalletLedger ledger;
     private final EconomyCommands commands;
     private final MayorActivity activity;
@@ -58,7 +51,6 @@ public class MayorEngineService {
     private final LocationRepository locationRepository;
     private final CityLevelTemplateRepository levelTemplateRepository;
     private final CityNewsService cityNewsService;
-    private final BreadDistribution breadDistribution;
 
     @Transactional(readOnly = true)
     public MayorEngineOverview getOverview(Long cityId) {
@@ -68,7 +60,6 @@ public class MayorEngineService {
         CityLevelTemplate next = levelTemplateRepository.findByLevelNumber(hall.getLocationLevel() + 1).orElse(null);
         Long cost = next == null ? null : requireUpgradeCost(next);
         long balance = hall.getWallet().getBalance();
-        CitySettings settings = citySettingsRepository.findByCityId(cityId).orElseGet(CitySettings::new);
         return new MayorEngineOverview(
                 cityId, city.getName(), hall.getLocationLevel(),
                 levelTemplateRepository.findFirstByOrderByLevelNumberDesc()
@@ -78,9 +69,7 @@ public class MayorEngineService {
                 next == null ? null : next.getMayorFeatures(),
                 cost, balance, cost != null && balance >= cost,
                 activity.snapshot(city, MayorActivity.dayEnd(Instant.now())),
-                CityMayorActivityPolicy.nextAvailableAt(city.getMayorNewsPublishedAt()),
-                nextAvailableAt(city.getMayorBreadDistributedAt(), settings.getBreadCooldownHours()),
-                settings.getBreadCooldownHours(), settings.getBreadRewardQuantity()
+                CityMayorActivityPolicy.nextAvailableAt(city.getMayorNewsPublishedAt())
         );
     }
 
@@ -98,26 +87,6 @@ public class MayorEngineService {
         city.setMayorNewsPublishedAt(now);
         cityRepository.save(city);
         return news;
-    }
-
-    @Transactional
-    public MayorEngineOverview distributeBread(Long cityId, Long mayorCharacterId) {
-        City city = cityRepository.findByIdForUpdate(cityId)
-                .orElseThrow(() -> new IllegalArgumentException("Город не найден: " + cityId));
-        requireCurrentMayor(city, mayorCharacterId);
-        CitySettings settings = citySettingsService.getOrCreate(cityId);
-        Instant now = Instant.now();
-        Instant availableAt = nextAvailableAt(
-                city.getMayorBreadDistributedAt(), settings.getBreadCooldownHours());
-        if (availableAt != null && now.isBefore(availableAt)) {
-            throw new IllegalStateException("Выдавать хлеб можно только один раз за установленный период");
-        }
-
-        breadDistribution.grantToResidents(cityId, settings.getBreadRewardQuantity());
-
-        city.setMayorBreadDistributedAt(now);
-        cityRepository.save(city);
-        return getOverview(cityId);
     }
 
     @Transactional
@@ -176,10 +145,6 @@ public class MayorEngineService {
                     "Для уровня " + template.getLevelNumber() + " не настроена стоимость повышения");
         }
         return cost;
-    }
-
-    private Instant nextAvailableAt(Instant lastUsedAt, int cooldownHours) {
-        return lastUsedAt == null ? null : lastUsedAt.plus(Duration.ofHours(cooldownHours));
     }
 
     private ChatUser requireCurrentMayor(City city, Long mayorCharacterId) {

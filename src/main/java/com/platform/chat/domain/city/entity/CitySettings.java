@@ -11,10 +11,8 @@ import lombok.Data;
  * если админ ещё ничего не менял, поля содержат значения по умолчанию,
  * которые проставляются при создании строки.
  * </p>
- * <p>Группы: election_* — выборы мэра, recall_* — обжалование/переизбрание,
- * расширение города — открытие системных локаций, магазинные налоги, складское пополнение
- * и выдача хлеба. Recall-поля доступны админке, но пока не используются
- * бэкендом.</p>
+ * <p>Настройки election_* управляют выборами мэра. Поля recall_* доступны
+ * в админке для будущего обжалования и переизбрания.</p>
  */
 @Data
 @Entity
@@ -53,10 +51,4 @@ public class CitySettings {
     @Column(name = "recall_quorum_percent", nullable = false)
     private int recallQuorumPercent = 50;
 
-    // === Расширение города ===
-    @Column(name = "bread_reward_quantity", nullable = false)
-    private int breadRewardQuantity = 5;
-
-    @Column(name = "bread_cooldown_hours", nullable = false)
-    private int breadCooldownHours = 24;
 }

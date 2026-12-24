@@ -15,9 +15,6 @@ public record MayorEngineOverview(
         long mayorOfficeBalance,
         boolean canLevelUp,
         MayorActivity.Snapshot activity,
-        Instant newsPublicationAvailableAt,
-        Instant breadDistributionAvailableAt,
-        int breadCooldownHours,
-        int breadRewardQuantity
+        Instant newsPublicationAvailableAt
 ) {
 }
