@@ -8,6 +8,10 @@ public final class LocationLevel {
 
     private LocationLevel() {}
 
+    public static int maxPurchasableLevel() {
+        return START + PRICES.size();
+    }
+
     public static Long nextPurchaseCost(int level) {
         if (level < START) throw new IllegalArgumentException("Уровень ниже начального");
         int index = level - START;

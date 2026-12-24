@@ -81,6 +81,17 @@ class WorldMapControllerTest {
         assertNull(hidden.location());
         assertEquals(WorldMapResponse.Availability.PRIVATE, hidden.availability());
         assertEquals(1, delta.sectors().entrySet().stream().filter(entry -> entry.getValue().places() != null).count());
+
+        String hiddenRevision = delta.sectors().entrySet().stream()
+                .map(entry -> entry.getKey() + ":" + entry.getValue().revision())
+                .collect(java.util.stream.Collectors.joining(","));
+        location.setAppearanceLevel(2);
+        var facadeDelta = controller.map(() -> "resident", 9L, initial.layoutVersion(), hiddenRevision);
+        var updated = facadeDelta.sectors().values().stream().map(WorldMapResponse.Sector::places)
+                .filter(java.util.Objects::nonNull).flatMap(List::stream)
+                .filter(place -> place.id() == 20L).findFirst().orElseThrow();
+        assertEquals(2, updated.appearanceLevel());
+        assertNull(updated.location());
     }
 
     @Test

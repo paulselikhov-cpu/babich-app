@@ -49,6 +49,13 @@ public class WorkstationController {
         return workstations.levelUp(locationId, characterId, request.target(), request.expectedCost(), request.requestId());
     }
 
+    @PostMapping("/appearance/{appearanceLevel}")
+    public WorkstationService.Overview appearance(@PathVariable Long locationId, @RequestParam Long characterId,
+                                                  @PathVariable int appearanceLevel, Principal principal) {
+        characters.assertCharacterOwnedBy(principal.getName(), characterId);
+        return workstations.changeAppearance(locationId, characterId, appearanceLevel);
+    }
+
     @PostMapping("/assignment")
     public WorkstationService.Overview assignment(@PathVariable Long locationId, @RequestParam Long characterId,
                                                    @Valid @RequestBody Assignment request, Principal principal) {

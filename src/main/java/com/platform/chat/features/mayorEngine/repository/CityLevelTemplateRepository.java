@@ -11,4 +11,6 @@ public interface CityLevelTemplateRepository extends JpaRepository<CityLevelTemp
     List<CityLevelTemplate> findAllByOrderByLevelNumberAsc();
 
     Optional<CityLevelTemplate> findByLevelNumber(Integer levelNumber);
+
+    Optional<CityLevelTemplate> findFirstByOrderByLevelNumberDesc();
 }

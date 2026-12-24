@@ -118,6 +118,10 @@ public class Location {
     @Column(name = "location_level", nullable = false)
     private int locationLevel = 1;
 
+    @ColumnDefault("1")
+    @Column(name = "appearance_level", nullable = false)
+    private int appearanceLevel = 1;
+
     @ColumnDefault("0")
     @Column(name = "employee_workstations", nullable = false)
     private int employeeWorkstations;

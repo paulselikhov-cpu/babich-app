@@ -15,7 +15,12 @@ record WorldMapResponse(
     record Sector(String revision, List<PlaceState> places) {}
     record PlaceState(long id, String key, String address, Availability availability, Action action,
                       AddressedLocation location, String building, int minimumLevel,
-                      boolean canManageBuilding) {}
+                      boolean canManageBuilding, Integer appearanceLevel) {
+        PlaceState(long id, String key, String address, Availability availability, Action action,
+                   AddressedLocation location, String building, int minimumLevel, boolean canManageBuilding) {
+            this(id, key, address, availability, action, location, building, minimumLevel, canManageBuilding, null);
+        }
+    }
     record AddressedLocation(long id, String code, String title, String type) {}
     record LocationAddress(long placeId, long locationId) {}
     record SearchAddress(String code, String title, String address, long placeId, long locationId) {}

@@ -7,6 +7,7 @@ public record MayorEngineOverview(
         Long cityId,
         String cityName,
         int cityLevel,
+        int maxLevel,
         long mapVersion,
         Integer nextLevelNumber,
         String nextLevelEffect,

@@ -235,11 +235,13 @@ public class WorldMapController {
             artwork = "PRIVATE_HOUSE".equals(location.getTemplate().getCode()) ? "cottage" : "block";
         }
         if (permissions.requiresMembership(location) && !memberships.contains(location.getId())) {
-            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), PRIVATE, NONE, null, artwork, minimumLevel, false);
+            return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), PRIVATE, NONE, null,
+                    artwork, minimumLevel, false, location.getAppearanceLevel());
         }
         var entry = new WorldMapResponse.AddressedLocation(location.getId(), location.getCode(), location.getName(),
                 location.getType().name());
         return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), location.getType() == SYSTEM ? OPEN_SERVICE : BUILT,
-                ENTER, entry, artwork, minimumLevel, false);
+                ENTER, entry, artwork, minimumLevel, false,
+                location.getAppearanceLevel());
     }
 }

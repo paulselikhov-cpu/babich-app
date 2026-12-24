@@ -70,7 +70,10 @@ public class MayorEngineService {
         long balance = hall.getWallet().getBalance();
         CitySettings settings = citySettingsRepository.findByCityId(cityId).orElseGet(CitySettings::new);
         return new MayorEngineOverview(
-                cityId, city.getName(), hall.getLocationLevel(), city.getMapVersion(),
+                cityId, city.getName(), hall.getLocationLevel(),
+                levelTemplateRepository.findFirstByOrderByLevelNumberDesc()
+                        .map(CityLevelTemplate::getLevelNumber).orElse(hall.getLocationLevel()),
+                city.getMapVersion(),
                 next == null ? null : next.getLevelNumber(),
                 next == null ? null : next.getMayorFeatures(),
                 cost, balance, cost != null && balance >= cost,
@@ -123,8 +126,9 @@ public class MayorEngineService {
                 MayorEngineOverview.class, actor -> {
             City city = cityRepository.findByIdForUpdate(cityId)
                     .orElseThrow(() -> new IllegalArgumentException("Город не найден"));
+            Location hall = locationRepository.lockSystemLocation(cityId, SystemLocationCode.CITY_HALL)
+                    .orElseThrow(() -> new IllegalStateException("В городе не найдена мэрия"));
             requireCurrentMayor(city, actor.getId());
-            Location hall = getCityHall(cityId);
             CityLevelTemplate next = levelTemplateRepository.findByLevelNumber(hall.getLocationLevel() + 1)
                     .orElseThrow(() -> new IllegalStateException("Следующий уровень города ещё не настроен"));
             long cost = requireUpgradeCost(next);

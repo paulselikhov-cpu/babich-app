@@ -47,6 +47,10 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     @Query("select l from Location l where l.id = :id")
     Optional<Location> lockById(@Param("id") Long id);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select l from Location l where l.city.id = :cityId and l.code = :code and l.type = SYSTEM")
+    Optional<Location> lockSystemLocation(@Param("cityId") Long cityId, @Param("code") String code);
+
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_READ)
     @Query("select l from Location l where l.id = :id")
     Optional<Location> lockForTrading(@Param("id") Long id);

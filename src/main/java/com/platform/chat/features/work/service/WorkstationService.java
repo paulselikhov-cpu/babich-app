@@ -4,7 +4,12 @@ import com.platform.chat.domain.chatUser.entity.ChatUser;
 import com.platform.chat.domain.chatUser.repository.ChatUserRepository;
 import com.platform.chat.domain.chatUser.service.EnergyService;
 import com.platform.chat.domain.city.entity.MayorActivityEntry;
+import com.platform.chat.domain.city.repository.CityRepository;
 import com.platform.chat.domain.city.service.MayorActivity;
+import com.platform.chat.domain.city.service.CityMapChanges;
+import com.platform.chat.domain.worldMap.Building;
+import com.platform.chat.domain.worldMap.BuildingRepository;
+import com.platform.chat.domain.worldMap.MapLayoutCatalog;
 import com.platform.chat.domain.location.entity.Location;
 import com.platform.chat.domain.location.entity.LocationUser;
 import com.platform.chat.domain.location.enums.LocationType;
@@ -47,11 +52,15 @@ public class WorkstationService {
     private final EconomyCommands commands;
     private final WalletLedger ledger;
     private final MayorActivity activity;
+    private final CityMapChanges mapChanges;
+    private final BuildingRepository buildings;
+    private final MapLayoutCatalog mapLayout;
+    private final CityRepository cities;
 
     public record Worker(Long characterId, String name, int station, int percent) {}
     public record Overview(boolean director, int level, Long nextLevelCost, int installed, long stationCost,
                            Long walletBalance, int energyCost, Integer myStation, Instant nextTapAt, int coinsPerTap, int myPercent,
-                           List<Worker> workers) {}
+                           List<Worker> workers, Integer appearanceLevel, int maxLevel) {}
     public record Tap(long wages, long proceeds, int energy, Instant nextTapAt) {}
 
     @Transactional(readOnly = true)
@@ -128,6 +137,32 @@ public class WorkstationService {
     }
 
     @Transactional
+    public Overview changeAppearance(Long locationId, Long actorId, int appearanceLevel) {
+        var director = characters.findById(actorId).orElseThrow();
+        var city = cities.findByIdForUpdate(director.getCityId()).orElseThrow();
+        var location = requireManaged(locationId, director);
+        if (!hasOwnExterior(location) || appearanceLevel < 1 || appearanceLevel > 3
+                || appearanceLevel > location.getLocationLevel()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Облик недоступен для этой локации");
+        }
+        if (location.getAppearanceLevel() != appearanceLevel) {
+            location.setAppearanceLevel(appearanceLevel);
+            mapChanges.changed(city);
+        }
+        return overview(location, director);
+    }
+
+    private boolean hasOwnExterior(Location location) {
+        if (location.getType() == LocationType.SYSTEM && !SystemLocationCode.MINT.equals(location.getCode())) {
+            var plot = mapLayout.plot(location.getPlace().getLayoutKey());
+            if (plot == null || plot.building() == null) return false;
+        }
+        return buildings.findByPlaceId(location.getPlace().getId())
+                .map(building -> building.getMode() != Building.Mode.DIRECTORY)
+                .orElse(true);
+    }
+
+    @Transactional
     public Overview assign(Long locationId, Long actorId, int station, Long workerId, int percent, UUID requestId) {
         return commands.execute(actorId, requestId,
                 "station:assign:" + locationId + ":" + station + ":" + workerId + ":" + percent,
@@ -172,7 +207,9 @@ public class WorkstationService {
                 location.getEmployeeWorkstations(), STATION_COST,
                 director ? location.getWallet().getBalance() : null, ENERGY_COST,
                 stationFor(location, membership), nextTap(actor), COINS,
-                director && !isHall(location) ? 0 : membership.getSalaryPercent(), workers);
+                director && !isHall(location) ? 0 : membership.getSalaryPercent(), workers,
+                director && hasOwnExterior(location) ? location.getAppearanceLevel() : null,
+                LocationLevel.maxPurchasableLevel());
     }
 
     private List<Worker> workers(Location location, LocationUser director) {
