@@ -49,6 +49,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.*;
+import com.platform.chat.domain.location.enums.LocationLevel;
 
 @Service
 @RequiredArgsConstructor
@@ -72,20 +73,74 @@ public class ShopService {
     private final WalletLedger ledger;
     private final DomainEventPublisher eventPublisher;
 
-    public record ShelfOption(long catalogItemId, String name, Long price, long basePrice) {}
-    public record ShelfOverview(int limit, long purchased, long shelfCost, List<ShelfOption> items) {}
+    public enum Upgrade { SHELF, PRODUCT }
+    public record ShelfOption(long catalogItemId, String name, String image, Long price, long basePrice,
+                              int requiredLevel, boolean owned, boolean fixed) {}
+    public record ShelfOverview(int level, List<Integer> shelfLevels, int purchased, long shelfCost,
+                                long productCost, List<ShelfOption> items) {
+        boolean available(Upgrade kind, long target) {
+            return switch (kind) {
+                case SHELF -> target == purchased + 1 && target <= shelfLevels.size()
+                        && shelfLevels.get((int) target - 1) <= level;
+                case PRODUCT -> items.stream().anyMatch(item -> item.catalogItemId() == target && !item.owned()
+                        && !item.fixed() && item.requiredLevel() <= level);
+            };
+        }
+    }
+
+    private static final long PRODUCT_COST = 10;
+
+    static int productLevel(String code) {
+        return switch (code) {
+            case "bread", "water" -> 1;
+            case "apple" -> 2;
+            case "milk" -> 3;
+            case "cheese" -> 4;
+            default -> LocationLevel.maxPurchasableLevel();
+        };
+    }
 
     @Transactional(readOnly = true)
     public ShelfOverview shelves(Long locationId, Long actorId) {
         Location shop = requireMarketLocation(locationId);
         requireShopManager(shop, requireCharacter(actorId));
-        Map<Long, Long> installed = new HashMap<>();
+        Map<Long, Long> installed = new LinkedHashMap<>();
         locationItemRepository.findByLocationIdOrderById(locationId)
                 .forEach(item -> installed.put(item.getCatalogItem().getId(), price(item)));
-        var items = catalogItemRepository.findAllByOrderByNameAsc().stream()
-                .filter(item -> !SystemLocationCode.GENERAL_MARKET.equals(shop.getCode()) || !BREAD.equals(item.getCode()))
-                .map(item -> new ShelfOption(item.getId(), item.getName(), installed.get(item.getId()), item.getBasePrice())).toList();
-        return new ShelfOverview(shop.getLocationLevel(), installed.size(), SHELF_PRICE, items);
+        var options = new LinkedHashMap<Long, ShelfOption>();
+        for (var item : catalogItemRepository.findAllByOrderByNameAsc()) {
+            boolean fixed = SystemLocationCode.GENERAL_MARKET.equals(shop.getCode()) && BREAD.equals(item.getCode());
+            boolean owned = installed.containsKey(item.getId()) || shop.getUpgrades().contains("product:" + item.getId());
+            options.put(item.getId(), new ShelfOption(item.getId(), item.getName(), item.getImage(),
+                    installed.get(item.getId()), item.getBasePrice(), productLevel(item.getCode()), owned, fixed));
+        }
+        List<ShelfOption> items = new ArrayList<>();
+        installed.keySet().forEach(id -> items.add(options.remove(id)));
+        items.addAll(options.values().stream().sorted(Comparator.comparingInt(ShelfOption::requiredLevel)).toList());
+        int purchased = installed.size();
+        while (shop.getUpgrades().contains("shelf:" + (purchased + 1))) purchased++;
+        int max = LocationLevel.maxPurchasableLevel();
+        var levels = java.util.stream.IntStream.rangeClosed(1, items.size())
+                .map(slot -> Math.min(slot, max)).boxed().toList();
+        return new ShelfOverview(shop.getLocationLevel(), levels, purchased, SHELF_PRICE, PRODUCT_COST, items);
+    }
+
+    @Transactional
+    public ShelfOverview buy(Long locationId, Long actorId, Upgrade kind, long target, long expectedCost, UUID requestId) {
+        return commands.execute(actorId, requestId, "shop:buy:" + locationId + ":" + kind + ":" + target + ":" + expectedCost,
+                ShelfOverview.class, actor -> {
+            var shop = locationRepository.lockById(locationId).orElseThrow();
+            var state = shelves(locationId, actorId);
+            boolean shelf = kind == Upgrade.SHELF;
+            long cost = shelf ? SHELF_PRICE : PRODUCT_COST;
+            if (!state.available(kind, target) || expectedCost != cost) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Улучшение недоступно или цена изменилась");
+            }
+            ledger.move(shop.getCity().getId(), CoinUpdateReason.LOCATION_IMPROVEMENT, locationId,
+                    Map.of(shop.getWallet().getId(), -cost));
+            shop.getUpgrades().add((shelf ? "shelf:" : "product:") + target);
+            return shelves(locationId, actorId);
+        });
     }
 
     @Transactional
@@ -102,16 +157,15 @@ public class ShopService {
                 throw new IllegalArgumentException("Нельзя изменить эту цену");
             }
             var existing = locationItemRepository.findByLocationIdAndCatalogItemId(locationId, catalogItemId);
-            long cost = existing.isPresent() ? 0 : SHELF_PRICE;
-            if (cost != expectedCost) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Стоимость полки изменилась");
+            if (expectedCost != 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Установка товара бесплатна");
             }
             LocationItem shelf = existing.orElseGet(() -> {
-                if (locationItemRepository.countByLocationId(locationId) >= shop.getLocationLevel()) {
-                    throw new IllegalStateException("Для новой полки повысьте уровень магазина");
+                long next = locationItemRepository.countByLocationId(locationId) + 1;
+                if (!shop.getUpgrades().contains("shelf:" + next)
+                        || !shop.getUpgrades().contains("product:" + catalogItemId)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Нужны свободная полка и открытый товар");
                 }
-                ledger.move(shop.getCity().getId(), CoinUpdateReason.LOCATION_IMPROVEMENT, locationId,
-                        Map.of(shop.getWallet().getId(), -SHELF_PRICE));
                 LocationItem item = new LocationItem();
                 item.setLocation(shop);
                 item.setCatalogItem(catalog);

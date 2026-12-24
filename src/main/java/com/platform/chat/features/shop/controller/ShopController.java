@@ -42,6 +42,18 @@ public class ShopController {
         return shopService.shelves(locationId, characterId);
     }
 
+    public record UpgradeRequest(@NotNull UUID requestId, @NotNull ShopService.Upgrade kind,
+                                 @Positive long target, @Positive long expectedCost) {}
+
+    @PostMapping("/{locationId}/shelves/buy")
+    public ShopService.ShelfOverview buy(@PathVariable Long locationId, @RequestParam Long characterId,
+                                         @RequestBody @Valid UpgradeRequest request, Principal principal) {
+        assertOwnCharacter(principal, characterId);
+        visits.requireLocation(characterId, locationId);
+        return shopService.buy(locationId, characterId, request.kind(), request.target(),
+                request.expectedCost(), request.requestId());
+    }
+
     @PostMapping("/{locationId}/shelves/{catalogItemId}")
     public ShopService.ShelfOverview configureShelf(@PathVariable Long locationId, @PathVariable Long catalogItemId,
                                                      @RequestParam Long characterId, @RequestBody @Valid ShelfRequest request,

@@ -58,9 +58,11 @@ public class WorkstationService {
     private final CityRepository cities;
 
     public record Worker(Long characterId, String name, int station, int percent) {}
+    private static final long EXTERIOR_COST = 50;
+
     public record Overview(boolean director, int level, Long nextLevelCost, int installed, long stationCost,
                            Long walletBalance, int energyCost, Integer myStation, Instant nextTapAt, int coinsPerTap, int myPercent,
-                           List<Worker> workers, Integer appearanceLevel, int maxLevel) {}
+                           List<Worker> workers, Integer appearanceLevel, int maxLevel, long exteriorCost, List<Integer> ownedExteriors) {}
     public record Tap(long wages, long proceeds, int energy, Instant nextTapAt) {}
 
     @Transactional(readOnly = true)
@@ -137,19 +139,32 @@ public class WorkstationService {
     }
 
     @Transactional
-    public Overview changeAppearance(Long locationId, Long actorId, int appearanceLevel) {
-        var director = characters.findById(actorId).orElseThrow();
-        var city = cities.findByIdForUpdate(director.getCityId()).orElseThrow();
-        var location = requireManaged(locationId, director);
-        if (!hasOwnExterior(location) || appearanceLevel < 1 || appearanceLevel > 3
-                || appearanceLevel > location.getLocationLevel()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Облик недоступен для этой локации");
-        }
-        if (location.getAppearanceLevel() != appearanceLevel) {
-            location.setAppearanceLevel(appearanceLevel);
-            mapChanges.changed(city);
-        }
-        return overview(location, director);
+    public Overview changeAppearance(Long locationId, Long actorId, int appearanceLevel, long expectedCost, UUID requestId) {
+        return commands.execute(actorId, requestId, "appearance:" + locationId + ":" + appearanceLevel + ":" + expectedCost,
+                Overview.class, director -> {
+            var city = cities.findByIdForUpdate(director.getCityId()).orElseThrow();
+            var location = requireManaged(locationId, director);
+            if (!hasOwnExterior(location) || appearanceLevel < 1 || appearanceLevel > 3
+                    || appearanceLevel > location.getLocationLevel()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Облик недоступен для этой локации");
+            }
+            long cost = ownsExterior(location, appearanceLevel) ? 0 : EXTERIOR_COST;
+            if (cost != expectedCost) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Стоимость облика изменилась");
+            }
+            if (cost > 0) debit(location, cost, CoinUpdateReason.LOCATION_IMPROVEMENT);
+            if (location.getAppearanceLevel() != appearanceLevel) {
+                location.getUpgrades().add("exterior:" + location.getAppearanceLevel());
+                location.getUpgrades().add("exterior:" + appearanceLevel);
+                location.setAppearanceLevel(appearanceLevel);
+                mapChanges.changed(city);
+            }
+            return overview(location, director);
+        });
+    }
+
+    private boolean ownsExterior(Location location, int level) {
+        return level == 1 || location.getAppearanceLevel() == level || location.getUpgrades().contains("exterior:" + level);
     }
 
     private boolean hasOwnExterior(Location location) {
@@ -209,7 +224,9 @@ public class WorkstationService {
                 stationFor(location, membership), nextTap(actor), COINS,
                 director && !isHall(location) ? 0 : membership.getSalaryPercent(), workers,
                 director && hasOwnExterior(location) ? location.getAppearanceLevel() : null,
-                LocationLevel.maxPurchasableLevel());
+                LocationLevel.maxPurchasableLevel(), EXTERIOR_COST,
+                director && hasOwnExterior(location) ? List.of(1, 2, 3).stream()
+                        .filter(level -> ownsExterior(location, level)).toList() : List.of());
     }
 
     private List<Worker> workers(Location location, LocationUser director) {

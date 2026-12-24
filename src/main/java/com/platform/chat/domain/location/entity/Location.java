@@ -31,6 +31,15 @@ import java.util.List;
 )
 public class Location {
 
+    @JsonIgnore
+    @lombok.EqualsAndHashCode.Exclude
+    @lombok.ToString.Exclude
+    @ElementCollection
+    @CollectionTable(name = "location_upgrades", joinColumns = @JoinColumn(name = "location_id"),
+            uniqueConstraints = @UniqueConstraint(columnNames = {"location_id", "upgrade_code"}))
+    @Column(name = "upgrade_code", nullable = false)
+    private java.util.Set<String> upgrades = new java.util.HashSet<>();
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
