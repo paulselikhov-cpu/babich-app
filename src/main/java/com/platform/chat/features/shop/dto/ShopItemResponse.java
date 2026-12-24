@@ -14,6 +14,8 @@ public record ShopItemResponse(
         Long price,
         Long stock,
         boolean unlimitedStock,
-        Instant limitResetsAt
+        Instant limitResetsAt,
+        RestockOffer restock
 ) {
+    public record RestockOffer(long unitCost, int maxQuantity) {}
 }

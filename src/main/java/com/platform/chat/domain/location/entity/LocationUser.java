@@ -11,13 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @Entity
 @Table(name = "location_users",
-        // составной первичный ключ: один персонаж не может быть
-        // дважды в одной локации
-        uniqueConstraints = {
-            @UniqueConstraint(columnNames = {"location_id", "character_id"}),
-            @UniqueConstraint(columnNames = {"location_id", "workstation"})
-        }
-)
+        uniqueConstraints = @UniqueConstraint(columnNames = {"location_id", "character_id"}))
 public class LocationUser {
 
     @Id
@@ -43,8 +37,6 @@ public class LocationUser {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private LocationUserRole role;
-
-    private Integer workstation;
 
     @ColumnDefault("5")
     @Column(name = "salary_percent", nullable = false)

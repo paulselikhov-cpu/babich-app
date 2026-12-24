@@ -4,9 +4,12 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 
+import java.util.UUID;
+
 public record ShopRestockRequest(
-        @NotNull @Positive Long catalogItemId,
-        @NotNull @Positive Long quantity,
-        @NotNull @PositiveOrZero Long unitPrice
+        @NotNull UUID requestId,
+        @NotNull @Positive Long itemId,
+        @Positive int quantity,
+        @PositiveOrZero long expectedCost
 ) {
 }

@@ -32,7 +32,7 @@ public enum CoinUpdateReason {
     THEFT_SUCCESS,          // личная доля от успешной кражи
     SHOP_PURCHASE,
     SHOP_RESTOCK,
-    WORKSTATION_TAP,
+    LOCATION_WORK_TAP,
     LOCATION_LEVEL,
     LOCATION_IMPROVEMENT,
     SYSTEM_LOCATION_OPEN,

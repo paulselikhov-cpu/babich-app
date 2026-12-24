@@ -285,15 +285,16 @@ FROM (VALUES
 JOIN catalog_items item ON item.code = seed.code
 ON CONFLICT (id) DO NOTHING;
 
--- Стартовый склад магазина в каждом городе
+-- Стартовая витрина системных и частных магазинов.
 INSERT INTO location_items (location_id, catalog_item_id, price, stock)
-SELECT l.id, item.id, seed.price, seed.stock
+SELECT l.id, item.id, item.base_price, 0
 FROM locations l
-CROSS JOIN (VALUES
-    ('bread', 3, 0)
-) AS seed(item_code, price, stock)
-JOIN catalog_items item ON item.code = seed.item_code
-WHERE l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET'
+LEFT JOIN location_templates t ON t.id = l.template_id
+CROSS JOIN catalog_items item
+WHERE item.code IN ('bread', 'apple')
+  AND ((l.type = 'SYSTEM' AND l.code = 'GENERAL_MARKET')
+    OR (l.type = 'BUSINESS' AND t.code = 'BUSINESS_KIOSK'))
+ORDER BY l.id, CASE item.code WHEN 'bread' THEN 0 ELSE 1 END
 ON CONFLICT (location_id, catalog_item_id) DO NOTHING;
 
 -- Покупные уровни мэрии.

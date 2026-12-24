@@ -58,7 +58,7 @@ class TaxAccrualIntegrationTest {
         shop.setTaxRate(25);
         Long walletId = shop.getWallet().getId();
         ledger.move(cityId, CoinUpdateReason.SHOP_PURCHASE, shop.getId(), Map.of(walletId, 100L), Map.of(walletId, 50L));
-        ledger.move(cityId, CoinUpdateReason.WORKSTATION_TAP, shop.getId(), Map.of(walletId, 150L), Map.of(walletId, 150L));
+        ledger.move(cityId, CoinUpdateReason.LOCATION_WORK_TAP, shop.getId(), Map.of(walletId, 150L), Map.of(walletId, 150L));
         ledger.move(cityId, CoinUpdateReason.ADMIN_CORRECTION, shop.getId(), Map.of(walletId, 500L));
         jdbc.update("update economy_wallet_movements set occurred_at = ? where wallet_id = ?",
                 java.sql.Timestamp.from(start.plusSeconds(60)), walletId);

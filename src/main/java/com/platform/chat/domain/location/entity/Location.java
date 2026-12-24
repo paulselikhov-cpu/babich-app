@@ -131,10 +131,6 @@ public class Location {
     @Column(name = "appearance_level", nullable = false)
     private int appearanceLevel = 1;
 
-    @ColumnDefault("0")
-    @Column(name = "employee_workstations", nullable = false)
-    private int employeeWorkstations;
-
     @ColumnDefault("10")
     @Column(name = "tax_rate", nullable = false)
     private int taxRate = 10;

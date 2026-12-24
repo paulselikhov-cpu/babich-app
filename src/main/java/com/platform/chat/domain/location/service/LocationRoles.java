@@ -72,10 +72,7 @@ public class LocationRoles {
         }
         member.setLocation(location);
         member.setCharacter(target);
-        if (member.getRole() != role) {
-            member.setWorkstation(null);
-            member.setSalaryPercent(5);
-        }
+        if (member.getRole() != role) member.setSalaryPercent(5);
         member.setRole(role);
         members.save(member);
     }

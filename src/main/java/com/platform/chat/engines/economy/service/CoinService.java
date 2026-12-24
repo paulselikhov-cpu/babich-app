@@ -69,10 +69,10 @@ public class CoinService {
     public void issueAtLocation(ChatUser worker, Long walletId, Long locationId, long wages, long proceeds) {
         requireNonNegative(wages);
         requireNonNegative(proceeds);
-        ledger.move(worker.getCityId(), CoinUpdateReason.WORKSTATION_TAP, locationId,
+        ledger.move(worker.getCityId(), CoinUpdateReason.LOCATION_WORK_TAP, locationId,
                 Map.of(worker.getWallet().getId(), wages, walletId, proceeds), Map.of(walletId, proceeds));
         if (wages > 0) {
-            eventPublisher.publish(new CoinsChangedEvent(worker.getId(), wages, CoinUpdateReason.WORKSTATION_TAP, locationId));
+            eventPublisher.publish(new CoinsChangedEvent(worker.getId(), wages, CoinUpdateReason.LOCATION_WORK_TAP, locationId));
         }
     }
 

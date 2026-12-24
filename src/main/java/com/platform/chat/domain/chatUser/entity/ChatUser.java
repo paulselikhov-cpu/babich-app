@@ -147,8 +147,8 @@ public class ChatUser {
     @Column(name = "last_work_at")
     private Instant lastWorkAt;
 
-    @Column(name = "last_workstation_tap_at")
-    private Instant lastWorkstationTapAt;
+    @Column(name = "last_location_tap_at")
+    private Instant lastLocationTapAt;
 
     @Column(name = "system_bread_purchase_date")
     private LocalDate systemBreadPurchaseDate;

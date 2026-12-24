@@ -19,8 +19,8 @@ public interface LocationItemRepository extends JpaRepository<LocationItem, Long
     @EntityGraph(attributePaths = "catalogItem")
     Optional<LocationItem> findByLocationIdAndCatalogItemCode(Long locationId, String code);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<LocationItem> findByLocationIdAndCatalogItemId(Long locationId, Long catalogItemId);
+    @EntityGraph(attributePaths = "catalogItem")
+    Optional<LocationItem> findByIdAndLocationId(Long id, Long locationId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""

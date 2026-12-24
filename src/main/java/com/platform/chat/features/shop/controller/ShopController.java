@@ -12,15 +12,12 @@ import com.platform.chat.features.shop.dto.UseInventoryItemResponse;
 import com.platform.chat.features.shop.dto.UserInventoryItemResponse;
 import com.platform.chat.features.shop.service.ShopService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/shops")
@@ -29,38 +26,6 @@ public class ShopController {
     private final ShopService shopService;
     private final ChatUserService chatUserService;
     private final LocationVisitPolicy visits;
-
-    public record ShelfRequest(@NotNull UUID requestId, @Positive int slot, Long previous, @Positive long price, long expectedCost) {}
-
-    @GetMapping("/{locationId}/shelves")
-    public ShopService.ShelfOverview shelves(@PathVariable Long locationId, @RequestParam Long characterId,
-                                             Principal principal) {
-        assertOwnCharacter(principal, characterId);
-        visits.requireLocation(characterId, locationId);
-        return shopService.shelves(locationId, characterId);
-    }
-
-    public record UpgradeRequest(@NotNull UUID requestId, @NotNull ShopService.Upgrade kind,
-                                 @Positive long target, @Positive long expectedCost) {}
-
-    @PostMapping("/{locationId}/shelves/buy")
-    public ShopService.ShelfOverview buy(@PathVariable Long locationId, @RequestParam Long characterId,
-                                         @RequestBody @Valid UpgradeRequest request, Principal principal) {
-        assertOwnCharacter(principal, characterId);
-        visits.requireLocation(characterId, locationId);
-        return shopService.buy(locationId, characterId, request.kind(), request.target(),
-                request.expectedCost(), request.requestId());
-    }
-
-    @PostMapping("/{locationId}/shelves/{catalogItemId}")
-    public ShopService.ShelfOverview configureShelf(@PathVariable Long locationId, @PathVariable Long catalogItemId,
-                                                     @RequestParam Long characterId, @RequestBody @Valid ShelfRequest request,
-                                                     Principal principal) {
-        assertOwnCharacter(principal, characterId);
-        visits.requireLocation(characterId, locationId);
-        return shopService.configureShelf(locationId, characterId, catalogItemId, request.slot(), request.previous(), request.price(),
-                request.expectedCost(), request.requestId());
-    }
 
     @GetMapping("/catalog")
     public List<CatalogItemResponse> getCatalog() {
@@ -120,7 +85,7 @@ public class ShopController {
         return shopService.purchase(locationId, characterId, request);
     }
 
-    @PutMapping("/{locationId}/stock")
+    @PostMapping("/{locationId}/stock")
     public ShopItemResponse restock(
             @PathVariable Long locationId,
             @RequestParam Long characterId,
@@ -130,14 +95,6 @@ public class ShopController {
         assertOwnCharacter(principal, characterId);
         visits.requireLocation(characterId, locationId);
         return shopService.restock(locationId, characterId, request);
-    }
-
-    @PostMapping("/{locationId}/shelves/operate")
-    public ShopService.ShelfOverview operate(@PathVariable Long locationId, @RequestParam Long characterId,
-            @RequestBody @Valid ShopService.ShelfCommand request, Principal principal) {
-        assertOwnCharacter(principal, characterId);
-        visits.requireLocation(characterId, locationId);
-        return shopService.operate(locationId, characterId, request);
     }
 
     private void assertOwnCharacter(Principal principal, Long characterId) {

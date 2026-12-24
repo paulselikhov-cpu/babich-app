@@ -36,11 +36,11 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
-public class WorkstationService {
+public class LocationWorkService {
     private static final int ENERGY_COST = 5;
     private static final int COINS = 20;
     private static final int COOLDOWN_SECONDS = 3;
-    private static final long STATION_COST = 100;
+    private static final long EXTERIOR_COST = 50;
 
     private final LocationRepository locations;
     private final LocationUserRepository members;
@@ -57,12 +57,11 @@ public class WorkstationService {
     private final MapLayoutCatalog mapLayout;
     private final CityRepository cities;
 
-    public record Worker(Long characterId, String name, int station, int percent) {}
-    private static final long EXTERIOR_COST = 50;
+    public record Worker(Long characterId, String name, int percent) {}
 
-    public record Overview(boolean director, int level, Long nextLevelCost, int installed, long stationCost,
-                           Long walletBalance, int energyCost, Integer myStation, Instant nextTapAt, int coinsPerTap, int myPercent,
-                           List<Worker> workers, Integer appearanceLevel, int maxLevel, long exteriorCost, List<Integer> ownedExteriors) {}
+    public record Overview(boolean director, int level, Long nextLevelCost, int employeeCount,
+                           Long walletBalance, int energyCost, boolean canTap, Instant nextTapAt, int coinsPerTap, int myPercent,
+                           List<Worker> workers, Integer appearanceLevel, long exteriorCost, List<Integer> ownedExteriors) {}
     public record Tap(long wages, long proceeds, int energy, Instant nextTapAt) {}
 
     @Transactional(readOnly = true)
@@ -76,49 +75,33 @@ public class WorkstationService {
     }
 
     @Transactional
-    public Tap tap(Long locationId, Long characterId, int station, UUID requestId) {
-        return commands.execute(characterId, requestId, "station:tap:" + locationId + ":" + station,
+    public Tap tap(Long locationId, Long characterId, UUID requestId) {
+        return commands.execute(characterId, requestId, "location-work:tap:" + locationId,
                 Tap.class, actor -> {
             var location = requireLocation(locationId, actor, true);
             visits.requireLocation(characterId, locationId);
             var member = members.findByLocationIdAndCharacterId(locationId, characterId).orElseThrow(
-                    () -> new AccessDeniedException("Станок доступен сотрудникам"));
-            if (!Objects.equals(stationFor(location, member), station)) {
-                throw new AccessDeniedException("Станок за вами не закреплён");
+                    () -> new AccessDeniedException("Работа доступна сотрудникам и руководителю"));
+            boolean director = roles.isDirector(location, characterId);
+            if (!canTap(member, director)) {
+                throw new AccessDeniedException("Работа доступна сотрудникам и руководителю");
             }
 
             Instant now = Instant.now();
             Instant next = nextTap(actor);
             if (next != null && now.isBefore(next)) {
-                throw new IllegalStateException("Станок ещё не готов к следующему тапу");
+                throw new IllegalStateException("Подождите до следующего нажатия");
             }
             energy.consumeEnergy(characterId, ENERGY_COST);
-            actor.setLastWorkstationTapAt(now);
-            long wages = station == 0 && !isHall(location) ? 0 : COINS * member.getSalaryPercent() / 100;
+            actor.setLastLocationTapAt(now);
+            long wages = COINS * wagePercent(location, member, director) / 100;
             long proceeds = COINS - wages;
             coins.issueAtLocation(actor, location.getWallet().getId(), locationId, wages, proceeds);
             if (isHall(location)) {
-                activity.record(location.getCity(), station == 0 ? MayorActivityEntry.Kind.MAYOR_TAP
+                activity.record(location.getCity(), director ? MayorActivityEntry.Kind.MAYOR_TAP
                         : MayorActivityEntry.Kind.EMPLOYEE_TAP, now);
             }
             return new Tap(wages, proceeds, actor.getEnergy(), nextTap(actor));
-        });
-    }
-
-    @Transactional
-    public Overview install(Long locationId, Long actorId, int station, long expectedCost, UUID requestId) {
-        return commands.execute(actorId, requestId, "station:install:" + locationId + ":" + station + ":" + expectedCost,
-                Overview.class, director -> {
-            var location = requireManaged(locationId, director);
-            if (station != location.getEmployeeWorkstations() + 1 || expectedCost != STATION_COST) {
-                throw stale();
-            }
-            if (station > location.getLocationLevel()) {
-                throw new IllegalStateException("Для нового станка повысьте уровень локации");
-            }
-            debit(location, STATION_COST, CoinUpdateReason.LOCATION_IMPROVEMENT);
-            location.setEmployeeWorkstations(station);
-            return overview(location, director);
         });
     }
 
@@ -178,32 +161,19 @@ public class WorkstationService {
     }
 
     @Transactional
-    public Overview assign(Long locationId, Long actorId, int station, Long workerId, int percent, UUID requestId) {
+    public Overview setSalary(Long locationId, Long actorId, Long workerId, int percent, UUID requestId) {
         return commands.execute(actorId, requestId,
-                "station:assign:" + locationId + ":" + station + ":" + workerId + ":" + percent,
+                "location-work:salary:" + locationId + ":" + workerId + ":" + percent,
                 Overview.class, director -> {
             var location = requireManaged(locationId, director);
-            if (station < 0 || station > location.getEmployeeWorkstations()
-                    || percent < 5 || percent > 50 || percent % 5 != 0) {
-                throw new IllegalArgumentException("Проверьте номер станка и ставку");
+            if (percent < 5 || percent > 50 || percent % 5 != 0) {
+                throw new IllegalArgumentException("Ставка должна быть от 5 до 50% с шагом 5 п. п.");
             }
-            if (station == 0) {
-                if (!isHall(location) || !director.getId().equals(workerId)) throw stale();
-                members.findByLocationIdAndCharacterId(locationId, workerId).orElseThrow().setSalaryPercent(percent);
-            } else {
-                var occupant = members.findByLocationIdAndWorkstation(locationId, station);
-                if (workerId == null) {
-                    occupant.ifPresent(worker -> worker.setWorkstation(null));
-                } else {
-                    LocationUser worker = members.findByLocationIdAndCharacterId(locationId, workerId)
-                            .filter(member -> member.getRole() == LocationUserRole.EMPLOYEE)
-                            .orElseThrow(() -> new IllegalArgumentException("Сначала наймите сотрудника"));
-                    if (occupant.isPresent() && !occupant.get().getId().equals(worker.getId())) throw stale();
-                    if (worker.getWorkstation() != null && worker.getWorkstation() != station) throw stale();
-                    worker.setWorkstation(station);
-                    worker.setSalaryPercent(percent);
-                }
-            }
+            var worker = members.findByLocationIdAndCharacterId(locationId, workerId)
+                    .filter(member -> member.getRole() == LocationUserRole.EMPLOYEE
+                            || (isHall(location) && director.getId().equals(workerId)))
+                    .orElseThrow(() -> new IllegalArgumentException("Работник локации не найден"));
+            worker.setSalaryPercent(percent);
             return overview(location, director);
         });
     }
@@ -216,36 +186,36 @@ public class WorkstationService {
         Long id = actor.getId();
         boolean director = roles.isDirector(location, id);
         LocationUser membership = members.findByLocationIdAndCharacterId(location.getId(), id)
-                .orElseThrow(() -> new AccessDeniedException("Станки доступны участникам локации"));
-        List<Worker> workers = director ? workers(location, membership) : List.of();
+                .orElseThrow(() -> new AccessDeniedException("Работа доступна участникам локации"));
+        var employees = director
+                ? members.findByLocationIdAndRoleIn(location.getId(), List.of(LocationUserRole.EMPLOYEE))
+                : List.<LocationUser>of();
+        var workers = new ArrayList<Worker>();
+        if (director && isHall(location)) workers.add(worker(membership));
+        employees.forEach(employee -> workers.add(worker(employee)));
+        boolean hasExterior = director && hasOwnExterior(location);
         return new Overview(director, location.getLocationLevel(), director && !isHall(location) ? nextPrice(location) : null,
-                location.getEmployeeWorkstations(), STATION_COST,
+                employees.size(),
                 director ? location.getWallet().getBalance() : null, ENERGY_COST,
-                stationFor(location, membership), nextTap(actor), COINS,
-                director && !isHall(location) ? 0 : membership.getSalaryPercent(), workers,
-                director && hasOwnExterior(location) ? location.getAppearanceLevel() : null,
-                LocationLevel.maxPurchasableLevel(), EXTERIOR_COST,
-                director && hasOwnExterior(location) ? List.of(1, 2, 3).stream()
+                canTap(membership, director), nextTap(actor), COINS,
+                wagePercent(location, membership, director), workers,
+                hasExterior ? location.getAppearanceLevel() : null,
+                EXTERIOR_COST,
+                hasExterior ? List.of(1, 2, 3).stream()
                         .filter(level -> ownsExterior(location, level)).toList() : List.of());
     }
 
-    private List<Worker> workers(Location location, LocationUser director) {
-        List<Worker> workers = new ArrayList<>();
-        if (isHall(location)) workers.add(worker(director, 0));
-        for (LocationUser employee : members.findByLocationIdAndRoleIn(location.getId(), List.of(LocationUserRole.EMPLOYEE))) {
-            workers.add(worker(employee, employee.getWorkstation() == null ? -1 : employee.getWorkstation()));
-        }
-        return workers;
-    }
-
-    private Worker worker(LocationUser row, int station) {
+    private Worker worker(LocationUser row) {
         var character = row.getCharacter();
-        return new Worker(character.getId(), character.getCharacterName(), station, row.getSalaryPercent());
+        return new Worker(character.getId(), character.getCharacterName(), row.getSalaryPercent());
     }
 
-    private Integer stationFor(Location location, LocationUser member) {
-        if (roles.isDirector(location, member.getCharacter().getId())) return 0;
-        return member.getRole() == LocationUserRole.EMPLOYEE ? member.getWorkstation() : null;
+    private boolean canTap(LocationUser member, boolean director) {
+        return director || member.getRole() == LocationUserRole.EMPLOYEE;
+    }
+
+    private int wagePercent(Location location, LocationUser member, boolean director) {
+        return director && !isHall(location) ? 0 : member.getSalaryPercent();
     }
 
     private Long nextPrice(Location location) {
@@ -253,7 +223,7 @@ public class WorkstationService {
     }
 
     private Instant nextTap(ChatUser actor) {
-        return actor.getLastWorkstationTapAt() == null ? null : actor.getLastWorkstationTapAt().plusSeconds(COOLDOWN_SECONDS);
+        return actor.getLastLocationTapAt() == null ? null : actor.getLastLocationTapAt().plusSeconds(COOLDOWN_SECONDS);
     }
 
     private Location requireManaged(Long locationId, ChatUser actor) {
@@ -269,7 +239,7 @@ public class WorkstationService {
         Location location = (lock ? locations.lockById(id) : locations.findById(id)).orElseThrow();
         if (!actor.getCityId().equals(location.getCity().getId()) || !location.isOpen()
                 || location.getType() == LocationType.DEFAULT) {
-            throw new AccessDeniedException("Станки недоступны");
+            throw new AccessDeniedException("Работа в этой локации недоступна");
         }
         return location;
     }
@@ -279,6 +249,6 @@ public class WorkstationService {
     }
 
     private ResponseStatusException stale() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "Обновите сведения о станках и уровне");
+        return new ResponseStatusException(HttpStatus.CONFLICT, "Обновите сведения об уровне локации");
     }
 }

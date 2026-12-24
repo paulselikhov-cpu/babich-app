@@ -546,6 +546,8 @@ public class LocationService {
         }
     }
 
+    public record LocationCreated(Location location) {}
+
     private Location createLocation(Creation request, Long placeId, Unit reservedUnit) {
         Long templateId = request.templateId();
         Long characterId = request.characterId();
@@ -660,6 +662,7 @@ public class LocationService {
         ownerMember.setCharacter(character);
         ownerMember.setRole(LocationUserRole.OWNER);
         locationUserRepository.save(ownerMember);
+        events.publishEvent(new LocationCreated(savedLocation));
 
         return savedLocation;
     }
