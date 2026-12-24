@@ -96,8 +96,7 @@ public class LocationController {
      * Локация по id с проверкой доступа текущего персонажа.
      * Используется глубоким переходом по маршруту /chat/location/{locationId}.
      *
-     * Доступ: открытая системная → всем жителям города; публичная → всегда;
-     * приватная → только для участника (иначе 403).
+     * Доступ в пределах города: публичная → всем; приватная → только участникам (иначе 403).
      * Закрытая системная локация или отсутствующая локация → 404.
      */
     /**
@@ -237,6 +236,17 @@ public class LocationController {
         chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
         visits.requireLocation(characterId, locationId);
         locationService.configureRooms(locationId, characterId, request.privacy(), request.icons());
+        return ResponseEntity.noContent().build();
+    }
+
+    record PrivacySettings(@jakarta.validation.constraints.NotNull Boolean isPrivate) {}
+
+    @PutMapping("/{locationId}/privacy")
+    public ResponseEntity<Void> privacy(@PathVariable Long locationId, @RequestParam Long characterId,
+            @Valid @RequestBody PrivacySettings request, Principal principal) {
+        chatUserService.assertCharacterOwnedBy(principal.getName(), characterId);
+        visits.requireLocation(characterId, locationId);
+        locationService.configurePrivacy(locationId, characterId, request.isPrivate());
         return ResponseEntity.noContent().build();
     }
 

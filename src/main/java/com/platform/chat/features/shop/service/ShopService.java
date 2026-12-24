@@ -310,7 +310,7 @@ public class ShopService {
     }
 
     private void locationItemAccess(Long locationId) {
-        locationRepository.lockForTrading(locationId)
+        locationRepository.lockForRead(locationId)
                 .orElseThrow(() -> new IllegalArgumentException("Магазин не найден"));
     }
 

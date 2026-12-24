@@ -7,6 +7,7 @@ import com.platform.chat.domain.city.service.CityService;
 import com.platform.chat.domain.location.dto.LocationResponse;
 import com.platform.chat.domain.city.entity.City;
 import com.platform.chat.domain.location.entity.Location;
+import com.platform.chat.domain.location.service.LocationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -32,6 +33,7 @@ public class CityController {
 
     private final CityService cityService;
     private final ChatUserService chatUserService;
+    private final LocationService locationService;
 
     /**
      * Получить список всех городов
@@ -77,7 +79,8 @@ public class CityController {
             throw new AccessDeniedException("Доступ к данным другого города запрещён");
         }
         List<Location> locations = cityService.getSystemLocationsByCity(id);
-        return locations.stream()
+        var visible = locationService.findAccessibleLocations(characterId, locations.stream().map(Location::getId).toList());
+        return visible.stream()
                 .map(LocationResponse::fromEntity)
                 .collect(Collectors.toList());
     }

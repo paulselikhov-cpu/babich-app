@@ -151,8 +151,7 @@ public class LocationService {
      * Используется глубоким переходом по маршруту /chat/location/{id}.
      *
      * Правила доступа:
-     * - открытая системная локация — доступ всем жителям города;
-     * - публичная локация (isPublic) — доступ всегда;
+     * - публичная локация (isPublic) — доступ жителям своего города;
      * - приватная локация (не public) — только для участника (LocationUser),
      *   иначе AccessDeniedException → 403;
      * - закрытая системная локация не доступна для просмотра и считается не найденной.
@@ -216,7 +215,7 @@ public class LocationService {
     }
 
     public boolean requiresMembership(Location location) {
-        return location.getType() == LocationType.DEFAULT && Boolean.FALSE.equals(location.getIsPublic());
+        return location.requiresMembership();
     }
 
     public boolean hasAccess(Location location, Long characterId, Long cityId) {
@@ -346,9 +345,7 @@ public class LocationService {
     @Transactional
     public void configureRooms(Long locationId, Long actorId, Map<Long, Boolean> privacy, Map<Long, String> icons) {
         Location location = lockManaged(locationId, actorId);
-        if (!roles.isDirector(location, actorId) && roles.role(location, actorId) != LocationUserRole.OWNER) {
-            throw new AccessDeniedException("Настройки доступны владельцу и директору");
-        }
+        assertCanConfigure(location, actorId);
         var rooms = roomRepository.findByLocationIdOrderByOrderIndex(locationId);
         if (privacy == null || privacy.size() != rooms.size()
                 || rooms.stream().anyMatch(room -> privacy.get(room.getId()) == null)) {
@@ -363,6 +360,23 @@ public class LocationService {
             boolean hidden = privacy.get(room.getId());
             if (hidden && room.getIsPublic()) events.publishEvent(new LocationVisitPolicy.RoomClosed(locationId, room.getId()));
             room.setIsPrivate(hidden);
+        }
+    }
+
+    @Transactional
+    public void configurePrivacy(Long locationId, Long actorId, boolean isPrivate) {
+        Location location = lockManaged(locationId, actorId);
+        assertCanConfigure(location, actorId);
+        if (requiresMembership(location) == isPrivate) return;
+
+        location.setIsPublic(!isPrivate);
+        if (isPrivate) events.publishEvent(new LocationVisitPolicy.LocationPrivatized(locationId));
+        mapChanges.changed(location.getCity().getId());
+    }
+
+    private void assertCanConfigure(Location location, Long actorId) {
+        if (roles.role(location, actorId) != LocationUserRole.OWNER && !roles.isDirector(location, actorId)) {
+            throw new AccessDeniedException("Настройки доступны владельцу и директору");
         }
     }
 
@@ -422,41 +436,24 @@ public class LocationService {
     }
 
     /**
-     * Проверка доступа и сбор DTO. Системная локация доступна всем жителям города,
-     * публичная — всем, приватная — только участникам.
+     * Проверка доступа и сбор DTO для локации своего города.
      */
     private LocationResponse resolveForView(Location location, Long characterId) {
         ChatUser character = requireCharacter(characterId);
         assertSameCity(location, character);
 
-        if (location.getType() != LocationType.DEFAULT) {
-            var role = roles.role(location, characterId);
-            if (role == null && requiresMembership(location)) throw new AccessDeniedException("Нет доступа к локации");
-            var dto = role == null ? LocationResponse.fromEntity(location) : LocationResponse.from(location, role);
-            if (role == LocationUserRole.OWNER || role == LocationUserRole.DIRECTOR) {
-                var delegate = roles.delegate(location);
-                dto.setDirector(role == LocationUserRole.DIRECTOR || delegate.isEmpty());
-                dto.setDirectorName(delegate.map(m -> m.getCharacter().getCharacterName()).orElse(character.getCharacterName()));
-            }
-            return dto;
+        var role = roles.role(location, characterId);
+        if (role == null && requiresMembership(location)) {
+            throw new AccessDeniedException("Доступ к локации запрещён: вы не являетесь участником");
         }
-
-        // публичная локация — доступ всем
-        if (!Boolean.FALSE.equals(location.getIsPublic())) {
-            Optional<LocationUser> membership = locationUserRepository
-                    .findByLocationIdAndCharacterId(location.getId(), characterId);
-            return membership
-                    .map(member -> LocationResponse.from(location, member.getRole()))
-                    .orElseGet(() -> LocationResponse.fromEntity(location));
+        var dto = role == null ? LocationResponse.fromEntity(location) : LocationResponse.from(location, role);
+        if (location.getType() != LocationType.DEFAULT
+                && (role == LocationUserRole.OWNER || role == LocationUserRole.DIRECTOR)) {
+            var delegate = roles.delegate(location);
+            dto.setDirector(role == LocationUserRole.DIRECTOR || delegate.isEmpty());
+            dto.setDirectorName(delegate.map(m -> m.getCharacter().getCharacterName()).orElse(character.getCharacterName()));
         }
-
-        // приватная локация — только для участника
-        LocationUser member = locationUserRepository
-                .findByLocationIdAndCharacterId(location.getId(), characterId)
-                .orElseThrow(() -> new AccessDeniedException(
-                        "Доступ к локации запрещён: вы не являетесь участником"));
-
-        return LocationResponse.from(location, member.getRole());
+        return dto;
     }
 
     private ChatUser requireCharacter(Long characterId) {
@@ -611,7 +608,7 @@ public class LocationService {
         location.setCode(normalizedCode);
         location.setName(request.name());
         location.setDescription(request.description());
-        location.setIsPublic(request.type() == LocationType.BUSINESS || Boolean.TRUE.equals(request.isPublic()));
+        location.setIsPublic(!Boolean.FALSE.equals(request.isPublic()));
         location.setType(request.type());
         location.setWallet(Wallet.locationWallet());
         if (request.type() == LocationType.DEFAULT) location.setInviteCode(generateUniqueInviteCode());
@@ -689,10 +686,10 @@ public class LocationService {
     @Transactional
     public LocationUser joinPublicLocation(Long locationId, Long characterId) {
         ChatUser character = lockCharacterForJoin(characterId);
-        Location location = locationRepository.findById(locationId)
+        Location location = locationRepository.lockForRead(locationId)
                 .orElseThrow(() -> new LocationNotFoundException(locationId));
         assertSameCity(location, character);
-        if (location.getType() == LocationType.SYSTEM || !Boolean.TRUE.equals(location.getIsPublic())) {
+        if (location.getType() != LocationType.DEFAULT || requiresMembership(location)) {
             throw new AccessDeniedException("Вступление без приглашения доступно только в публичную пользовательскую локацию");
         }
         return findOrCreateMembership(location, character);

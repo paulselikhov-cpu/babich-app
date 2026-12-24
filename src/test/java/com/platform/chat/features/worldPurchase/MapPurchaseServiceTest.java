@@ -69,7 +69,7 @@ class MapPurchaseServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PUBLIC-5,Недостаточно монет", "BUSINESS-5,Предложение изменилось"})
+    @CsvSource({"USER-5,Недостаточно монет", "BUSINESS-5,Предложение изменилось"})
     void refusesInvalidPurchaseWithoutCreatingOrCharging(String offerId, String reason) {
         var character = new ChatUser();
         character.setCityId(2L);
@@ -90,7 +90,7 @@ class MapPurchaseServiceTest {
         when(place.getCity()).thenReturn(city);
         when(layout.plot("lot")).thenReturn(plot);
         when(templates.findAll()).thenReturn(List.of(template));
-        if (offerId.equals("PUBLIC-5")) {
+        if (offerId.equals("USER-5")) {
             when(wallets.findByIdForUpdate(3L)).thenReturn(Optional.of(wallet));
         }
 

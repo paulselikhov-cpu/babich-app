@@ -10,8 +10,13 @@ public interface LocationVisitPolicy {
     VisitSnapshot currentVisit(Long characterId);
     void requirePurchasePosition(Long characterId, Long placeId);
 
+    record LocationPrivatized(Long locationId) {}
     record RoomClosed(Long locationId, Long roomId) {}
-    record AccessRevoked(Long locationId, Long characterId) {}
+    record AccessRevoked(Long locationId, Long characterId, boolean locationPrivatized) {
+        public AccessRevoked(Long locationId, Long characterId) {
+            this(locationId, characterId, false);
+        }
+    }
     record VisitChanged(Long characterId) {}
     record VisitSnapshot(Long locationId, Long roomId, long visitVersion) {}
 }

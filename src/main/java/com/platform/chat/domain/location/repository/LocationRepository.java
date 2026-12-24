@@ -53,7 +53,7 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_READ)
     @Query("select l from Location l where l.id = :id")
-    Optional<Location> lockForTrading(@Param("id") Long id);
+    Optional<Location> lockForRead(@Param("id") Long id);
 
     // все публичные пользовательские локации — показываем в общем списке
     List<Location> findByIsPublicTrue();

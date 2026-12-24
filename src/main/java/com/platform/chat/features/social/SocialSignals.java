@@ -16,7 +16,11 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 class SocialSignals {
-    record Changed(long version, boolean relationshipChanged) {}
+    record Changed(long version, boolean relationshipChanged, Long privateLocationId) {
+        Changed(long version, boolean relationshipChanged) {
+            this(version, relationshipChanged, null);
+        }
+    }
 
     private final SocialRepository friendships;
     private final ChatUserRepository characters;
@@ -44,11 +48,15 @@ class SocialSignals {
     @TransactionalEventListener
     public void positionChanged(WorldPositionChanged event) {
         notifyContacts(event.characterId());
+        if (event.privateLocationId() != null) {
+            var change = new Changed(revisions.nextCommitted(), false, event.privateLocationId());
+            characters.findById(event.characterId()).ifPresent(character -> notify(character, change));
+        }
     }
 
     @TransactionalEventListener
     public void accessRevoked(AccessRevoked event) {
-        if (event.characterId() == null) return;
+        if (event.characterId() == null || event.locationPrivatized()) return;
         var change = new Changed(revisions.nextCommitted(), false);
         characters.findById(event.characterId()).ifPresent(character -> notify(character, change));
     }

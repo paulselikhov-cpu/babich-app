@@ -169,8 +169,8 @@ public class WorldMapController {
         String code = q.strip().toUpperCase(Locale.ROOT);
         return locations.findByCityId(character.getCityId()).stream()
                 .filter(location -> code.isEmpty() ? memberIds.contains(location.getId()) : location.getCode().startsWith(code))
-                .filter(location -> location.getType() == SYSTEM ? location.isOpen()
-                        : !permissions.requiresMembership(location) || memberIds.contains(location.getId()))
+                .filter(location -> location.getType() != SYSTEM || location.isOpen())
+                .filter(location -> !permissions.requiresMembership(location) || memberIds.contains(location.getId()))
                 .filter(location -> zoneOpen(location, cityLevel))
                 .sorted(java.util.Comparator.comparing(Location::getCode))
                 .limit(30)

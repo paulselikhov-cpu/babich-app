@@ -201,8 +201,15 @@ class TravelService implements LocationVisitPolicy {
     @TransactionalEventListener
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void roomClosed(RoomClosed event) {
-        positions.guestsInRoom(event.locationId(), event.roomId()).forEach(id ->
+        positions.guests(event.locationId(), event.roomId()).forEach(id ->
                 events.publishEvent(new AccessRevoked(event.locationId(), id)));
+    }
+
+    @TransactionalEventListener
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void locationPrivatized(LocationPrivatized event) {
+        positions.guests(event.locationId(), null).forEach(id ->
+                events.publishEvent(new AccessRevoked(event.locationId(), id, true)));
     }
 
     @TransactionalEventListener
@@ -214,8 +221,9 @@ class TravelService implements LocationVisitPolicy {
                 event.locationId().equals(room.locationId())
                         ? new ActiveRoom(null, null, room.visitVersion() + 1)
                         : room));
-        positions.evacuate(event.locationId(), event.characterId());
-        affected.forEach(id -> events.publishEvent(new WorldPositionChanged(id)));
+        int evacuated = positions.evacuate(event.locationId(), event.characterId());
+        affected.forEach(id -> events.publishEvent(new WorldPositionChanged(id,
+                evacuated > 0 && event.locationPrivatized() ? event.locationId() : null)));
     }
 
     private void requireLocation(CharacterPosition position, Long locationId) {
@@ -242,7 +250,8 @@ class TravelService implements LocationVisitPolicy {
 
     private void enterLocation(CharacterPosition position, Long locationId) {
         var character = position.getCharacter();
-        var location = locations.findById(locationId)
+        // Визит должен сохраниться до смены доступа или проверить уже обновлённый флаг.
+        var location = locations.lockForRead(locationId)
                 .filter(candidate -> permissions.hasAccess(candidate, character.getId(), character.getCityId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Локация недоступна"));
         if (position.getLocationId() != null || !location.getPlace().getId().equals(position.getPlace().getId())) {

@@ -175,12 +175,14 @@ public class Location {
     private String inviteCode;
 
     /**
-     * Публичная или приватная локация (только для пользовательских).
-     * true = видна всем в списке публичных локаций.
-     * false = только по прямой ссылке-приглашению.
+     * Политика входа для всех типов локаций. При false требуется запись в location_users.
      */
     @Column(name = "is_public")
     private Boolean isPublic = true;
+
+    public boolean requiresMembership() {
+        return Boolean.FALSE.equals(isPublic);
+    }
 
     /**
      * Когда была создана локация.

@@ -39,7 +39,8 @@ public class CityResponse {
                 && city.getSystemLocations() != null) {
             response.setSystemLocations(
                 city.getSystemLocations().stream()
-                    .filter(location -> location.getType() == LocationType.SYSTEM && location.isOpen())
+                    .filter(location -> location.getType() == LocationType.SYSTEM && location.isOpen()
+                            && !location.requiresMembership())
                     .map(LocationResponse::fromEntity)
                     .collect(Collectors.toList())
             );

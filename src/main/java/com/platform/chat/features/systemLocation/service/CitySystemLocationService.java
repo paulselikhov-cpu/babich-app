@@ -109,7 +109,6 @@ public class CitySystemLocationService {
             mint.setPlace(place);
             mint.setUnit(buildingService.createDirect(place, null));
             mint.setWallet(Wallet.locationWallet());
-            mint.setIsPublic(false);
             mint.setOpenedAt(Instant.now());
             locationRepository.save(mint);
             roles.assignOwner(mint, mayor);

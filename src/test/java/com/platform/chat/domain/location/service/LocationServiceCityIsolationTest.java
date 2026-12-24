@@ -19,6 +19,8 @@ import com.platform.chat.domain.room.port.RoomContentCleaner;
 import com.platform.chat.domain.room.repository.RoomReadStatusRepository;
 import com.platform.chat.domain.room.repository.RoomRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -65,6 +67,7 @@ class LocationServiceCityIsolationTest {
 
     @Mock private org.springframework.context.ApplicationEventPublisher events;
     @Mock private LocationRoles roles;
+    @Mock private com.platform.chat.domain.city.service.CityMapChanges mapChanges;
 
     @Test
     void configuresPrivacyForEveryRoomAndPublishesNewClosures() {
@@ -228,12 +231,37 @@ class LocationServiceCityIsolationTest {
                 .isInstanceOf(LocationNotFoundException.class);
     }
 
+    @ParameterizedTest
+    @EnumSource(LocationType.class)
+    void privacyRequiresMembershipForEveryTypeAndUpdatesTheMap(LocationType type) {
+        var location = locationInCity(20L, 1L, true);
+        location.setType(type);
+        var member = new LocationUser();
+        when(locationRepository.lockById(20L)).thenReturn(Optional.of(location));
+        when(chatUserRepository.findById(10L)).thenReturn(Optional.of(characterInCity(10L, 1L)));
+        when(roles.role(location, 10L)).thenReturn(LocationUserRole.OWNER);
+        when(locationUserRepository.findByLocationIdAndCharacterId(20L, 10L)).thenReturn(Optional.of(member));
+        when(locationUserRepository.findByLocationIdAndCharacterId(20L, 11L)).thenReturn(Optional.empty());
+
+        assertThat(locationService.hasAccess(location, 11L, 1L)).isTrue();
+        locationService.configurePrivacy(20L, 10L, true);
+        locationService.configurePrivacy(20L, 10L, true);
+        assertThat(location.getIsPublic()).isFalse();
+        assertThat(locationService.hasAccess(location, 11L, 1L)).isFalse();
+        assertThat(locationService.hasAccess(location, 10L, 1L)).isTrue();
+        verify(events).publishEvent(new LocationVisitPolicy.LocationPrivatized(20L));
+
+        locationService.configurePrivacy(20L, 10L, false);
+        assertThat(locationService.hasAccess(location, 11L, 1L)).isTrue();
+        verify(mapChanges, times(2)).changed(1L);
+    }
+
     @Test
     void joinsPublicLocationAndReusesMembershipOnRetry() {
         ChatUser character = characterInCity(10L, 1L);
         Location location = locationInCity(20L, 1L, true);
         when(chatUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(character));
-        when(locationRepository.findById(20L)).thenReturn(Optional.of(location));
+        when(locationRepository.lockForRead(20L)).thenReturn(Optional.of(location));
         when(locationUserRepository.save(any(LocationUser.class))).thenAnswer(call -> call.getArgument(0));
 
         LocationUser membership = locationService.joinPublicLocation(20L, 10L);
@@ -252,9 +280,9 @@ class LocationServiceCityIsolationTest {
         Location system = locationInCity(21L, 1L, true);
         system.setType(LocationType.SYSTEM);
         when(chatUserRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(character));
-        when(locationRepository.findById(20L)).thenReturn(Optional.of(locationInCity(20L, 1L, false)));
-        when(locationRepository.findById(21L)).thenReturn(Optional.of(system));
-        when(locationRepository.findById(22L)).thenReturn(Optional.of(locationInCity(22L, 2L, true)));
+        when(locationRepository.lockForRead(20L)).thenReturn(Optional.of(locationInCity(20L, 1L, false)));
+        when(locationRepository.lockForRead(21L)).thenReturn(Optional.of(system));
+        when(locationRepository.lockForRead(22L)).thenReturn(Optional.of(locationInCity(22L, 2L, true)));
 
         for (long id : new long[]{20L, 21L, 22L}) {
             assertThatThrownBy(() -> locationService.joinPublicLocation(id, 10L))

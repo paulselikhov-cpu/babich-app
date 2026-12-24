@@ -19,10 +19,10 @@ interface PositionRepository extends JpaRepository<CharacterPosition, Long> {
     List<Long> findCharacterIdsVisiting(Long locationId);
 
     @Query("""
-            SELECT p.characterId FROM CharacterPosition p WHERE p.locationId = :locationId AND p.roomId = :roomId
+            SELECT p.characterId FROM CharacterPosition p WHERE p.locationId = :locationId AND (:roomId IS NULL OR p.roomId = :roomId)
             AND NOT EXISTS (SELECT m.id FROM LocationUser m WHERE m.location.id = :locationId AND m.character.id = p.characterId)
             """)
-    List<Long> guestsInRoom(Long locationId, Long roomId);
+    List<Long> guests(Long locationId, Long roomId);
 
     @Modifying
     @Query("""

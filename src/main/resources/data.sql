@@ -148,7 +148,7 @@ WITH new_wallet AS (
     RETURNING id
 )
 INSERT INTO locations (city_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, created_at)
-SELECT d.id, p.id, w.id, 'CITY_HALL', 'SYSTEM', 'Мэрия', 'Управление городом. Здесь решаются все административные вопросы.', FALSE, TRUE, NOW(), NOW()
+SELECT d.id, p.id, w.id, 'CITY_HALL', 'SYSTEM', 'Мэрия', 'Управление городом. Здесь решаются все административные вопросы.', TRUE, TRUE, NOW(), NOW()
 FROM cities d
 JOIN world_places p ON p.city_id = d.id AND p.layout_key = 'aurora/ring/0/7'
 CROSS JOIN new_wallet w
@@ -166,7 +166,7 @@ WITH new_wallet AS (
     RETURNING id
 )
 INSERT INTO locations (city_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, created_at)
-SELECT d.id, p.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь проходят выборы мэра.', FALSE, TRUE, NOW(), NOW()
+SELECT d.id, p.id, w.id, 'LENIN_SQUARE', 'SYSTEM', 'Площадь Ленина', 'Место народных голосований и собраний. Здесь проходят выборы мэра.', TRUE, TRUE, NOW(), NOW()
 FROM cities d
 JOIN world_places p ON p.city_id = d.id AND p.layout_key = 'aurora/center/square'
 CROSS JOIN new_wallet w
@@ -184,7 +184,7 @@ WITH new_wallet AS (
     RETURNING id
 )
 INSERT INTO locations (city_id, place_id, wallet_id, code, type, name, description, is_public, is_open, opened_at, created_at)
-SELECT d.id, p.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин города', FALSE, TRUE, NOW(), NOW()
+SELECT d.id, p.id, w.id, 'GENERAL_MARKET', 'SYSTEM', 'Магазин', 'Главный магазин города', TRUE, TRUE, NOW(), NOW()
 FROM cities d
 JOIN world_places p ON p.city_id = d.id AND p.layout_key = 'aurora/ring/0/4'
 CROSS JOIN new_wallet w

@@ -32,7 +32,7 @@ import java.util.Objects;
 @Service
 @RequiredArgsConstructor
 class MapPurchaseService {
-    enum Kind { PRIVATE, PUBLIC, BUSINESS, BUILDING }
+    enum Kind { USER, BUSINESS, BUILDING }
     record Offer(String id, Kind kind, Long templateId, String title, long price, String version, Integer units, List<OfferRoom> rooms) {}
     record OfferRoom(Long id, String name) {}
     record Offers(long balance, List<Offer> offers, List<BusinessPermits.Permit> permits) {}
@@ -120,7 +120,7 @@ class MapPurchaseService {
             payment.chargeBuildingPurchase(characterId, price, buildingId);
         } else {
             validateDraft(request);
-            boolean publicLocation = offer.kind() != Kind.PRIVATE;
+            boolean publicLocation = !Boolean.FALSE.equals(request.isPublic());
             var type = offer.kind() == Kind.BUSINESS ? LocationType.BUSINESS : LocationType.DEFAULT;
             var location = locationService.createPurchasedLocation(offer.templateId(), characterId, place.getId(), unit,
                     request.code(), request.name().strip(), request.description(), publicLocation, type, request.roomCodes(), price);
@@ -173,8 +173,7 @@ class MapPurchaseService {
             if (BUSINESS_TEMPLATE.equals(template.getCode())) {
                 offers.add(locationOffer(template, Kind.BUSINESS));
             } else {
-                offers.add(locationOffer(template, Kind.PRIVATE));
-                offers.add(locationOffer(template, Kind.PUBLIC));
+                offers.add(locationOffer(template, Kind.USER));
                 if (unit == null && "PRIVATE_HOUSE".equals(template.getCode())) {
                     long price = Math.multiplyExact(template.getPriceCoin(), BUILDING_PRICE_FACTOR);
                     offers.add(new Offer("BUILDING", Kind.BUILDING, null, "Многоэтажный дом", price,
