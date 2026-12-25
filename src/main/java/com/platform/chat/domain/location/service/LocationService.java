@@ -579,8 +579,8 @@ public class LocationService {
         Place place = placeRepository.lockInCity(placeId, city.getId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Участок не найден"));
         var plot = mapLayout.plot(place.getLayoutKey());
-        if (plot == null || plot.reservedForSystem() || mapLayout.minimumLevel(plot) > locationRepository.cityHallLevel(city.getId()) || (reservedUnit == null
-                && (plot.building() != null || buildingRepository.findByPlaceId(placeId).isPresent()
+        if (plot == null || plot.reservedForSystem() || mapLayout.minimumLevel(place) > locationRepository.cityHallLevel(city.getId()) || (reservedUnit == null
+                && ((place.restricted(plot, characterId) && !roles.managesCity(character)) || plot.building() != null || buildingRepository.findByPlaceId(placeId).isPresent()
                         || locationRepository.existsByPlaceId(placeId)))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Участок недоступен");
         }

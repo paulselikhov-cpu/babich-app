@@ -36,7 +36,11 @@ public final class SystemLocationCode {
 
     /** Зарезервирован ли код под системную локацию. */
     public static boolean isReserved(String code) {
-        return code != null && ALL.contains(code);
+        return code != null && (ALL.contains(code) || isMint(code));
+    }
+
+    public static boolean isMint(String code) {
+        return MINT.equals(code) || (code != null && code.matches("MINT_[0-9]+"));
     }
 
     /** Все системные коды. */

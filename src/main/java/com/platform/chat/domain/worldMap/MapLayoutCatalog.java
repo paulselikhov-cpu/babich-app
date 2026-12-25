@@ -61,6 +61,10 @@ public class MapLayoutCatalog {
     }
 
     public int minimumLevel(MapLayout.Plot plot) {
-        return levels.get(plot.zone());
+        return Math.max(levels.get(plot.zone()), plot.minimumLevel() == null ? 1 : plot.minimumLevel());
+    }
+
+    public int minimumLevel(Place place) {
+        return place.getLevelOverride() == null ? minimumLevel(plot(place.getLayoutKey())) : place.getLevelOverride();
     }
 }

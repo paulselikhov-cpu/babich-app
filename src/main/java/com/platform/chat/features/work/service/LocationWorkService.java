@@ -151,7 +151,7 @@ public class LocationWorkService {
     }
 
     private boolean hasOwnExterior(Location location) {
-        if (location.getType() == LocationType.SYSTEM && !SystemLocationCode.MINT.equals(location.getCode())) {
+        if (location.getType() == LocationType.SYSTEM && !SystemLocationCode.isMint(location.getCode())) {
             var plot = mapLayout.plot(location.getPlace().getLayoutKey());
             if (plot == null || plot.building() == null) return false;
         }

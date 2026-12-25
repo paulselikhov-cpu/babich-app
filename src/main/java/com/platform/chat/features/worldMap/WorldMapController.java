@@ -88,11 +88,12 @@ public class WorldMapController {
                 .collect(Collectors.toMap(building -> building.getPlace().getId(), building -> building));
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
         var lots = places.findAllByCityId(city.getId());
+        boolean mayor = character.getCivicRole() == com.platform.chat.domain.chatUser.enums.CivicRole.MAYOR;
         var states = lots.stream().sorted(Comparator.comparing(Place::getLayoutKey)).map(place -> {
             var plot = catalog.plot(place.getLayoutKey());
             var building = cityBuildings.get(place.getId());
-            return state(place.getId(), plot, firstLocation(occupied.get(place.getId())), membershipIds, building,
-                    cityLevel, characterId);
+            return state(place, plot, firstLocation(occupied.get(place.getId())), membershipIds, building,
+                    cityLevel, characterId, mayor);
         }).toList();
         long startPlaceId = lots.stream().filter(place -> {
             Building building = cityBuildings.get(place.getId());
@@ -138,8 +139,9 @@ public class WorldMapController {
         Location location = firstLocation(locations.findByPlaceId(placeId));
         Building building = buildings.findByPlaceId(placeId).orElse(null);
         Set<Long> membershipIds = new HashSet<>(memberships.findLocationIdsByCharacterId(characterId));
-        return state(place.getId(), catalog.plot(place.getLayoutKey()), location, membershipIds, building,
-                locations.cityHallLevel(character.getCityId()), characterId);
+        return state(place, catalog.plot(place.getLayoutKey()), location, membershipIds, building,
+                locations.cityHallLevel(character.getCityId()), characterId,
+                character.getCivicRole() == com.platform.chat.domain.chatUser.enums.CivicRole.MAYOR);
     }
 
     @GetMapping("/api/places/by-location/{code}")
@@ -151,7 +153,7 @@ public class WorldMapController {
         int cityLevel = locations.cityHallLevel(character.getCityId());
         var location = locations.findByCityIdAndCode(character.getCityId(), code)
                 .filter(candidate -> permissions.hasAccess(candidate, characterId, character.getCityId()))
-                .filter(candidate -> catalog.minimumLevel(catalog.plot(candidate.getPlace().getLayoutKey()))
+                .filter(candidate -> catalog.minimumLevel(candidate.getPlace())
                         <= cityLevel)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Адрес не найден"));
         return new WorldMapResponse.LocationAddress(location.getPlace().getId(), location.getId());
@@ -192,7 +194,7 @@ public class WorldMapController {
     }
 
     private boolean zoneOpen(Location location, int cityLevel) {
-        return catalog.minimumLevel(catalog.plot(location.getPlace().getLayoutKey()))
+        return catalog.minimumLevel(location.getPlace())
                 <= cityLevel;
     }
 
@@ -208,9 +210,10 @@ public class WorldMapController {
         return locations == null || locations.isEmpty() ? null : locations.getFirst();
     }
 
-    private WorldMapResponse.PlaceState state(long id, MapLayout.Plot plot, Location location, Set<Long> memberships,
-                                             Building building, int cityLevel, Long characterId) {
-        int minimumLevel = catalog.minimumLevel(plot);
+    private WorldMapResponse.PlaceState state(Place place, MapLayout.Plot plot, Location location, Set<Long> memberships,
+                                             Building building, int cityLevel, Long characterId, boolean mayor) {
+        long id = place.getId();
+        int minimumLevel = catalog.minimumLevel(place);
         if (cityLevel < minimumLevel) {
             return new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), LOCKED_ZONE, NONE, null,
                     plot.building(), minimumLevel, false);
@@ -224,11 +227,11 @@ public class WorldMapController {
         }
         if (location == null) {
             return plot.building() == null
-                    ? new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), VACANT, CREATE, null, null, minimumLevel, false)
+                    ? new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), VACANT, !mayor && place.restricted(plot, characterId) ? NONE : CREATE, null, null, minimumLevel, false)
                     : new WorldMapResponse.PlaceState(id, plot.key(), plot.address(), BUILT, NONE, null, plot.building(), minimumLevel, false);
         }
         String artwork = SystemLocationCode.GENERAL_MARKET.equals(plot.systemCode()) ? "market" : plot.building();
-        if (location.getType() == SYSTEM && SystemLocationCode.MINT.equals(location.getCode())) {
+        if (location.getType() == SYSTEM && SystemLocationCode.isMint(location.getCode())) {
             artwork = "mint";
         }
         if (artwork == null && location.getType() != SYSTEM) {

@@ -1,6 +1,6 @@
 {
   "territory": "aurora",
-  "version": 2,
+  "version": 3,
   "bounds": {
     "x": -110,
     "y": -230,
@@ -47,19 +47,19 @@
     },
     {
       "key": "ring-3",
-      "minimumLevel": 2
+      "minimumLevel": 5
     },
     {
       "key": "ring-4",
-      "minimumLevel": 3
+      "minimumLevel": 9
     },
     {
       "key": "north-west",
-      "minimumLevel": 2
+      "minimumLevel": 3
     },
     {
       "key": "north-east",
-      "minimumLevel": 2
+      "minimumLevel": 7
     },
     {
       "key": "south-west",
@@ -67,7 +67,7 @@
     },
     {
       "key": "south-east",
-      "minimumLevel": 3
+      "minimumLevel": 11
     },
     {
       "key": "center",
@@ -205,16 +205,16 @@
     {"key":"aurora/south/5/0","zone":"south-east","address":"S-6.1","building":null,"center":{"x":466,"y":654},"outline":[{"x":438,"y":634},{"x":494,"y":634},{"x":494,"y":674},{"x":438,"y":674}],"entranceNodeId":"456:680","systemCode":null},
     {"key":"aurora/south/5/1","zone":"south-east","address":"S-6.2","building":"villa","center":{"x":466,"y":706},"outline":[{"x":438,"y":686},{"x":494,"y":686},{"x":494,"y":726},{"x":438,"y":726}],"entranceNodeId":"476:680","systemCode":null},
     {"key":"aurora/center/square","zone":"center","address":"C-01","building":null,"center":{"x":210,"y":330},"outline":[{"x":192,"y":312},{"x":228,"y":312},{"x":228,"y":348},{"x":192,"y":348}],"entranceNodeId":"210:330","systemCode":"LENIN_SQUARE"},
-    {"key":"aurora/industry/1","zone":"industry","address":"I-01","building":null,"center":{"x":558,"y":305},"outline":[{"x":545,"y":293},{"x":571,"y":293},{"x":571,"y":317},{"x":545,"y":317}],"entranceNodeId":"industry-entry-1","systemCode":null},
-    {"key":"aurora/industry/6","zone":"industry","address":"I-06","building":null,"center":{"x":558,"y":355},"outline":[{"x":545,"y":343},{"x":571,"y":343},{"x":571,"y":367},{"x":545,"y":367}],"entranceNodeId":"industry-entry-6","systemCode":null},
-    {"key":"aurora/industry/2","zone":"industry","address":"I-02","building":null,"center":{"x":595,"y":305},"outline":[{"x":582,"y":293},{"x":608,"y":293},{"x":608,"y":317},{"x":582,"y":317}],"entranceNodeId":"industry-entry-2","systemCode":null},
-    {"key":"aurora/industry/7","zone":"industry","address":"I-07","building":null,"center":{"x":595,"y":355},"outline":[{"x":582,"y":343},{"x":608,"y":343},{"x":608,"y":367},{"x":582,"y":367}],"entranceNodeId":"industry-entry-7","systemCode":null},
-    {"key":"aurora/industry/3","zone":"industry","address":"I-03","building":null,"center":{"x":632,"y":305},"outline":[{"x":619,"y":293},{"x":645,"y":293},{"x":645,"y":317},{"x":619,"y":317}],"entranceNodeId":"industry-entry-3","systemCode":null},
-    {"key":"aurora/industry/8","zone":"industry","address":"I-08","building":null,"center":{"x":632,"y":355},"outline":[{"x":619,"y":343},{"x":645,"y":343},{"x":645,"y":367},{"x":619,"y":367}],"entranceNodeId":"industry-entry-8","systemCode":null},
-    {"key":"aurora/industry/4","zone":"industry","address":"I-04","building":null,"center":{"x":669,"y":305},"outline":[{"x":656,"y":293},{"x":682,"y":293},{"x":682,"y":317},{"x":656,"y":317}],"entranceNodeId":"industry-entry-4","systemCode":null},
-    {"key":"aurora/industry/9","zone":"industry","address":"I-09","building":null,"center":{"x":669,"y":355},"outline":[{"x":656,"y":343},{"x":682,"y":343},{"x":682,"y":367},{"x":656,"y":367}],"entranceNodeId":"industry-entry-9","systemCode":null},
-    {"key":"aurora/industry/5","zone":"industry","address":"I-05","building":null,"center":{"x":706,"y":305},"outline":[{"x":693,"y":293},{"x":719,"y":293},{"x":719,"y":317},{"x":693,"y":317}],"entranceNodeId":"industry-entry-5","systemCode":null},
-    {"key":"aurora/industry/10","zone":"industry","address":"I-10","building":null,"center":{"x":706,"y":355},"outline":[{"x":693,"y":343},{"x":719,"y":343},{"x":719,"y":367},{"x":693,"y":367}],"entranceNodeId":"industry-entry-10","systemCode":null}
+    {"key":"aurora/industry/1","minimumLevel":2,"zone":"industry","address":"I-01","building":null,"center":{"x":558,"y":305},"outline":[{"x":545,"y":293},{"x":571,"y":293},{"x":571,"y":317},{"x":545,"y":317}],"entranceNodeId":"industry-entry-1","systemCode":null},
+    {"key":"aurora/industry/6","minimumLevel":7,"zone":"industry","address":"I-06","building":null,"center":{"x":558,"y":355},"outline":[{"x":545,"y":343},{"x":571,"y":343},{"x":571,"y":367},{"x":545,"y":367}],"entranceNodeId":"industry-entry-6","systemCode":null},
+    {"key":"aurora/industry/2","minimumLevel":3,"zone":"industry","address":"I-02","building":null,"center":{"x":595,"y":305},"outline":[{"x":582,"y":293},{"x":608,"y":293},{"x":608,"y":317},{"x":582,"y":317}],"entranceNodeId":"industry-entry-2","systemCode":null},
+    {"key":"aurora/industry/7","minimumLevel":8,"zone":"industry","address":"I-07","building":null,"center":{"x":595,"y":355},"outline":[{"x":582,"y":343},{"x":608,"y":343},{"x":608,"y":367},{"x":582,"y":367}],"entranceNodeId":"industry-entry-7","systemCode":null},
+    {"key":"aurora/industry/3","minimumLevel":4,"zone":"industry","address":"I-03","building":null,"center":{"x":632,"y":305},"outline":[{"x":619,"y":293},{"x":645,"y":293},{"x":645,"y":317},{"x":619,"y":317}],"entranceNodeId":"industry-entry-3","systemCode":null},
+    {"key":"aurora/industry/8","minimumLevel":9,"zone":"industry","address":"I-08","building":null,"center":{"x":632,"y":355},"outline":[{"x":619,"y":343},{"x":645,"y":343},{"x":645,"y":367},{"x":619,"y":367}],"entranceNodeId":"industry-entry-8","systemCode":null},
+    {"key":"aurora/industry/4","minimumLevel":5,"zone":"industry","address":"I-04","building":null,"center":{"x":669,"y":305},"outline":[{"x":656,"y":293},{"x":682,"y":293},{"x":682,"y":317},{"x":656,"y":317}],"entranceNodeId":"industry-entry-4","systemCode":null},
+    {"key":"aurora/industry/9","minimumLevel":10,"zone":"industry","address":"I-09","building":null,"center":{"x":669,"y":355},"outline":[{"x":656,"y":343},{"x":682,"y":343},{"x":682,"y":367},{"x":656,"y":367}],"entranceNodeId":"industry-entry-9","systemCode":null},
+    {"key":"aurora/industry/5","minimumLevel":6,"zone":"industry","address":"I-05","building":null,"center":{"x":706,"y":305},"outline":[{"x":693,"y":293},{"x":719,"y":293},{"x":719,"y":317},{"x":693,"y":317}],"entranceNodeId":"industry-entry-5","systemCode":null},
+    {"key":"aurora/industry/10","minimumLevel":11,"zone":"industry","address":"I-10","building":null,"center":{"x":706,"y":355},"outline":[{"x":693,"y":343},{"x":719,"y":343},{"x":719,"y":367},{"x":693,"y":367}],"entranceNodeId":"industry-entry-10","systemCode":null}
   ],
   "nodes": [
     {"id":"210:290","x":210,"y":290},

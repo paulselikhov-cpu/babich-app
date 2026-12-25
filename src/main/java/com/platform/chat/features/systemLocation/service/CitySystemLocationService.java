@@ -43,7 +43,16 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CitySystemLocationService {
 
-    private static final long MINT_COST = 300;
+    static long mintPrice(long count) {
+        long result = 300;
+        for (long i = 0; i < count; i++) result = Math.multiplyExact(result, 3);
+        return result;
+    }
+
+    private long mintCount(Long cityId) {
+        return locationRepository.plotLocations(cityId).stream()
+                .filter(location -> location.getType() == LocationType.SYSTEM && SystemLocationCode.isMint(location.getCode())).count();
+    }
     private final LocationRoles roles;
     private final CityRepository cityRepository;
     private final com.platform.chat.domain.city.service.CityMapChanges mapChanges;
@@ -74,7 +83,7 @@ public class CitySystemLocationService {
                 cityId, locationRepository.cityHallLevel(cityId), city.getMapVersion(), treasuryBalance, locations);
     }
 
-    public record MintOffer(long cost) {}
+    public record MintOffer(long cost, long base, long constructionCost, long balance) {}
     public record MintOpening(long locationId, long placeId, long mapVersion) {}
 
     @Transactional(readOnly = true)
@@ -83,28 +92,33 @@ public class CitySystemLocationService {
         requireCurrentMayor(city, characterId);
         var place = places.findByIdAndCityId(placeId, cityId).orElseThrow();
         requireMintSite(cityId, place);
-        return new MintOffer(MINT_COST);
+        long base = mintPrice(mintCount(cityId));
+        return new MintOffer(Math.addExact(base, place.getConstructionCost()), base, place.getConstructionCost(),
+                getSystemLocation(cityId, SystemLocationCode.CITY_HALL).getWallet().getBalance());
     }
 
     @Transactional
     public MintOpening openMint(Long cityId, Long characterId, Long placeId, long expectedCost, UUID requestId) {
         return commands.execute(characterId, requestId, "city:mint:" + cityId + ":" + placeId + ":" + expectedCost,
                 MintOpening.class, mayor -> {
+            var place = places.lockInCity(placeId, cityId).orElseThrow();
             City city = cityRepository.findByIdForUpdate(cityId).orElseThrow();
             requireCurrentMayor(city, mayor.getId());
-            var place = places.lockInCity(placeId, cityId).orElseThrow();
             requireMintSite(cityId, place);
-            if (expectedCost != MINT_COST) {
+            long count = mintCount(cityId);
+            long price = Math.addExact(mintPrice(count), place.getConstructionCost());
+            if (expectedCost != price) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Стоимость открытия изменилась");
             }
             Location hall = getSystemLocation(cityId, SystemLocationCode.CITY_HALL);
             ledger.move(cityId, CoinUpdateReason.SYSTEM_LOCATION_OPEN, placeId,
-                    Map.of(hall.getWallet().getId(), -MINT_COST));
+                    Map.of(hall.getWallet().getId(), -price));
 
             Location mint = new Location();
             mint.setType(LocationType.SYSTEM);
-            mint.setCode(SystemLocationCode.MINT);
-            mint.setName(SystemLocationCode.displayName(SystemLocationCode.MINT));
+            place.configure(place.access(map.plot(place.getLayoutKey())), place.getConstructionCost(), null);
+            mint.setCode(count == 0 ? SystemLocationCode.MINT : SystemLocationCode.MINT + "_" + (count + 1));
+            mint.setName(SystemLocationCode.displayName(SystemLocationCode.MINT) + (count == 0 ? "" : " №" + (count + 1)));
             mint.setCity(city);
             mint.setPlace(place);
             mint.setUnit(buildingService.createDirect(place, null));
@@ -128,13 +142,12 @@ public class CitySystemLocationService {
         if (plot == null || !plot.isIndustrial()) {
             throw new IllegalArgumentException("Выберите ячейку производственного района");
         }
-        if (locationRepository.cityHallLevel(cityId) < map.minimumLevel(plot)) {
-            throw new IllegalStateException("Для открытия требуется второй уровень мэрии");
+        if (locationRepository.cityHallLevel(cityId) < map.minimumLevel(place)) {
+            throw new IllegalStateException("Участок ещё не открыт");
         }
-        if (locationRepository.existsByCityIdAndCode(cityId, SystemLocationCode.MINT)
-                || buildings.findByPlaceId(place.getId()).isPresent()
+        if (buildings.findByPlaceId(place.getId()).isPresent()
                 || locationRepository.existsByPlaceId(place.getId())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Монетный двор уже открыт или ячейка занята");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Ячейка занята");
         }
     }
 

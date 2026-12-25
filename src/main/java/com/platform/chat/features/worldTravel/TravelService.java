@@ -303,7 +303,7 @@ class TravelService implements LocationVisitPolicy {
     }
 
     private void requireOpenZone(Place place) {
-        if (catalog.minimumLevel(catalog.plot(place.getLayoutKey())) > locations.cityHallLevel(place.getCity().getId())) {
+        if (catalog.minimumLevel(place) > locations.cityHallLevel(place.getCity().getId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
     }

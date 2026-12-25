@@ -26,6 +26,16 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
         return findCityHallLevel(cityId).orElse(1);
     }
 
+    interface PlotLocation {
+        Long getPlaceId();
+        String getName();
+        String getCode();
+        LocationType getType();
+    }
+
+    @Query("select l.place.id as placeId, l.name as name, l.code as code, l.type as type from Location l where l.city.id = :cityId")
+    List<PlotLocation> plotLocations(@Param("cityId") Long cityId);
+
     long countByCityIdAndType(Long cityId, LocationType type);
 
     long countByCityIdAndOwnerUserIdAndType(Long cityId, Long userId, LocationType type);

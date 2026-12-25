@@ -54,6 +54,10 @@ class BusinessPermits {
         String subject = subject(offer.placeId(), offer.unitId());
         var existing = active(character).stream().filter(row -> subject.equals(row.getSubjectKey())
                 && offer(row).offerId().equals(offer.offerId())).findFirst();
+        if (existing.isPresent() && offer(existing.get()).price() != offer.price()) {
+            existing.get().setStatus(ApplicationStatus.INVALIDATED);
+            existing = java.util.Optional.empty();
+        }
         Application application = existing.orElseGet(() -> {
             Application row = workflow.createPendingApplication(character.getUserId(), character.getId(),
                     character.getCityId(), ApplicationType.BUY_BUSINESS, json.writeValueAsString(offer));

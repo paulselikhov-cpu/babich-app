@@ -62,7 +62,7 @@ public class BuildingLocationsController {
                 .filter(candidate -> candidate.getMode() == Building.Mode.DIRECTORY)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Дом не найден"));
         var plot = catalog.plot(building.getPlace().getLayoutKey());
-        if (catalog.minimumLevel(plot) > locations.cityHallLevel(character.getCityId())) {
+        if (catalog.minimumLevel(building.getPlace()) > locations.cityHallLevel(character.getCityId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Зона закрыта");
         }
         if (cursor < 0 || limit < 1 || limit > 50 || q.length() > 100) {

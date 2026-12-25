@@ -63,7 +63,7 @@ class MapPurchaseServiceTest {
         when(characters.findById(7L)).thenReturn(Optional.of(actor));
         when(places.findByIdAndCityId(9L, 2L)).thenReturn(Optional.of(place));
         when(place.getLayoutKey()).thenReturn("lot");
-        when(layout.plot("lot")).thenReturn(new MapLayout.Plot("lot", "ring-0", "R1-02", null, null, List.of(), "node", null));
+        when(layout.plot("lot")).thenReturn(new MapLayout.Plot("lot", "ring-0", "R1-02", null, null, List.of(), "node", null, null));
         assertThat(service.offers(7L, 9L, null).offers()).isEmpty();
         verifyNoInteractions(templates, buildings, payment);
     }
@@ -78,7 +78,7 @@ class MapPurchaseServiceTest {
         character.setWallet(wallet);
         var city = new City();
         city.setId(2L);
-        var plot = new MapLayout.Plot("lot", "zone", "Address", null, null, List.of(), "node", null);
+        var plot = new MapLayout.Plot("lot", "zone", "Address", null, null, List.of(), "node", null, null);
         var template = new LocationTemplate();
         template.setId(5L);
         template.setCode("HOUSE");

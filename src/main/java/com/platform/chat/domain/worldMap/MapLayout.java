@@ -14,10 +14,10 @@ public record MapLayout(
     public record Zone(String key, int minimumLevel) {}
     public record Plot(
             String key, String zone, String address, String building, Point center,
-            List<Point> outline, String entranceNodeId, String systemCode
+            List<Point> outline, String entranceNodeId, String systemCode, Integer minimumLevel
     ) {
         public boolean reservedForSystem() {
-            return systemCode != null || "ring-0".equals(zone) || isIndustrial();
+            return systemCode != null || "ring-0".equals(zone);
         }
 
         public boolean isIndustrial() {
